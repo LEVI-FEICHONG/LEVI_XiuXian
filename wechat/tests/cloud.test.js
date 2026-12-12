@@ -1,0 +1,93 @@
+'use strict';
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+const Module = require('node:module');
+
+function fakeCloud(t) {
+  const docs = new Map();
+  const sdk = {
+    init() {},
+    database: () => ({runTransaction}),
+    getWXContext: () => identity
+  };
+  let identity = {APPID:'app', OPENID:'account-a'};
+  let failBeforeCommit = false;
+  async function runTransaction(callback) {
+    const pending = new Map();
+    const result = await callback({
+      collection(name) {
+        assert.equal(name, 'levi_profiles');
+        return {doc: id => ({
+          async get() { return {data:structuredClone(docs.get(id) ?? null)}; },
+          async set({data}) { pending.set(id, structuredClone(data)); }
+        })};
+      }
+    });
+    if (failBeforeCommit) {
+      failBeforeCommit = false;
+      throw Error('simulated transaction abort');
+    }
+    for (const [id, data] of pending) docs.set(id, data);
+    return result;
+  }
+  const filename = require.resolve('../cloudfunctions/cultivation/index');
+  const original = Module._load;
+  Module._load = function(name, ...args) {
+    return name === 'wx-server-sdk' ? sdk : original.call(this, name, ...args);
+  };
+  let main;
+  try {
+    ({main} = require(filename));
+  } finally {
+    Module._load = original;
+  }
+  t.after(() => { delete require.cache[filename]; });
+  return {
+    main, docs,
+    identity(next) { identity = next; },
+    failNextTransaction() { failBeforeCommit = true; }
+  };
+}
+
+const get = {op:'get', offset:480};
+const action = {op:'action', expectedRev:0, action:{type:'practice', practice:3}};
+
+test('first read creates one archive and subsequent reads keep it', async t => {
+  const {main, docs} = fakeCloud(t);
+  assert.equal((await main(action)).ok, false);
+  const initial = await main(get);
+  assert.equal(initial.ok, true);
+  assert.equal(initial.state.xp, 0);
+  assert.deepEqual(await main(get), initial);
+  assert.equal(docs.size, 1);
+});
+
+test('aborted transaction preserves state and stale revisions return the authoritative copy', async t => {
+  const {main, failNextTransaction} = fakeCloud(t);
+  const initial = await main(get);
+  failNextTransaction();
+  assert.equal((await main(action)).ok, false);
+  assert.deepEqual(await main(get), initial);
+  const committed = await main(action);
+  assert.equal(committed.state.rev, 1);
+  assert.equal(committed.state.practice, 3);
+  const stale = await main(action);
+  assert.equal(stale.ok, false);
+  assert.deepEqual(stale.state, committed.state);
+});
+
+test('identity comes from the runtime context and isolates both account and app', async t => {
+  const {main, identity, docs} = fakeCloud(t);
+  const original = await main(get);
+  await main(action);
+  identity({APPID:'app', OPENID:'account-b'});
+  const otherAccount = await main({...get, OPENID:'account-a'});
+  assert.notEqual(otherAccount.state.id, original.state.id);
+  assert.equal(otherAccount.state.rev, 0);
+  identity({APPID:'other-app', OPENID:'account-a'});
+  const otherApp = await main(get);
+  assert.notEqual(otherApp.state.id, original.state.id);
+  identity({APPID:'app'});
+  assert.equal((await main({...get, OPENID:'account-a'})).ok, false);
+  assert.equal(docs.size, 3);
+});

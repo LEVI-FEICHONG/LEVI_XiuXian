@@ -25,5 +25,6 @@ jobs:
           cmp wechat/miniprogram/lib/engine.js wechat/cloudfunctions/cultivation/engine.js
       - run: node wechat/tests/engine.test.js
       - run: node wechat/tests/wire.test.js
+      - run: node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js
       - run: python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
       - run: python -m compileall -q firmware/ble_mvp

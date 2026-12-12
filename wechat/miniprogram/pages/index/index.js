@@ -32,7 +32,22 @@ Page({
   async scan(){try{if(!this.ble)throw Error('请使用微信真机');await this.ble.scan();}catch(e){toast(e.message);}},
   async connect(e){this.verified=false;try{await this.ble.connect(e.currentTarget.dataset.id);this.setData({syncText:'已连接，待认证同步'});}catch(e){toast(e.message);}},
   async disconnect(){this.verified=false;clearTimeout(this.autoTimer);if(this.ble&&!this.data.busy&&!this.data.syncing){await this.ble.disconnect();this.setData({syncText:'已断开'});}},
-  queueSync(){if(!this.alive||!this.state)return;this.setData({syncText:'有新状态，待同步'});clearTimeout(this.autoTimer);if(this.visible&&this.verified&&this.data.connected){this.autoTimer=setTimeout(()=>{if(this.alive&&this.visible&&!this.data.busy&&!this.data.working&&!this.syncing)this.syncState(false,true);},300);}},
+  queueSync(){
+    if (!this.alive || !this.state) return;
+    this.setData({syncText:'有新状态，待同步'});
+    clearTimeout(this.autoTimer);
+    const canSync = () => this.alive && this.visible && this.verified &&
+      this.data.connected && this.lastSyncedRev !== this.state.rev;
+    const attempt = () => {
+      if (!canSync()) return;
+      if (this.data.busy || this.data.working || this.syncing) {
+        this.autoTimer = setTimeout(attempt, 300);
+        return;
+      }
+      this.syncState(false, true);
+    };
+    if (canSync()) this.autoTimer = setTimeout(attempt, 300);
+  },
   sync(){return this.syncState(true,false);},
   async syncState(reload,quiet){
     if(!this.alive||!this.state||!this.ble||this.data.working||this.data.busy||this.syncing||!this.data.connected)return;

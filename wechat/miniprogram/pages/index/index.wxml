@@ -32,11 +32,11 @@
       <view class="panel"><view class="section">创建修炼任务</view>
         <input placeholder="任务名称" maxlength="64" value="{{form.title}}" data-field="title" bindinput="setField"/>
         <textarea placeholder="完成标准（可选）" maxlength="120" auto-height value="{{form.criterion}}" data-field="criterion" bindinput="setField"/>
-        <picker range="{{practices}}" value="{{form.category}}" data-field="category" bindchange="setPick"><view class="select">功法 <text>{{practices[form.category]}} ▾</text></view></picker>
-        <picker range="{{kinds}}" value="{{form.kind}}" data-field="kind" bindchange="setPick"><view class="select">奖励 <text>{{kinds[form.kind]}} ▾</text></view></picker>
-        <picker range="{{repeats}}" value="{{form.repeat}}" data-field="repeat" bindchange="setPick"><view class="select">重复 <text>{{repeats[form.repeat]}} ▾</text></view></picker>
-        <picker mode="date" start="{{today}}" value="{{form.start}}" data-field="start" bindchange="setField"><view class="select">开始日期 <text>{{form.start}} ▾</text></view></picker>
-        <picker mode="time" value="{{form.due}}" data-field="due" bindchange="setField"><view class="select">完成截止 <text>{{form.due==='23:59'?'当天结束':form.due}} ▾</text></view></picker>
+        <picker range="{{practices}}" value="{{form.category}}" data-field="category" bindchange="setPick"><view class="select">功法 <text class="select-value">{{practices[form.category]}} ▾</text></view></picker>
+        <picker range="{{kinds}}" value="{{form.kind}}" data-field="kind" bindchange="setPick"><view class="select">奖励 <text class="select-value">{{kinds[form.kind]}} ▾</text></view></picker>
+        <picker range="{{repeats}}" value="{{form.repeat}}" data-field="repeat" bindchange="setPick"><view class="select">重复 <text class="select-value">{{repeats[form.repeat]}} ▾</text></view></picker>
+        <picker mode="date" start="{{today}}" value="{{form.start}}" data-field="start" bindchange="setField"><view class="select">开始日期 <text class="select-value">{{form.start}} ▾</text></view></picker>
+        <picker mode="time" value="{{form.due}}" data-field="due" bindchange="setField"><view class="select">完成截止 <text class="select-value">{{form.due==='23:59'?'当天结束':form.due}} ▾</text></view></picker>
         <input placeholder="项目名（一次性里程碑，可选）" maxlength="32" value="{{form.project}}" data-field="project" bindinput="setField"/>
         <button class="primary" bindtap="create" disabled="{{working}}">创建任务</button>
         <view class="small muted">每天最多 3 次奖励，其中重大 1 次；每周重大最多 2 次。逾期可记录，不扣修为。</view>
@@ -52,6 +52,6 @@
       </view>
       <view class="panel"><view class="section">我的档案</view><view class="muted">{{mode}} · {{summary.id}}</view><view class="muted small">云端模式需真实 AppID 和云环境；本地与云端档案独立，不自动迁移。首次手动认证同步；连接保持时，新修为自动尝试同步。离开页面或断开后不承诺后台同步。</view><button bindtap="load" disabled="{{working || loading}}">刷新档案</button><button bindtap="exportData">导出档案</button></view>
     </view>
-    <view class="nav"><view wx:for="{{tabs}}" wx:key="*this" data-tab="{{item}}" bindtap="changeTab" class="{{tab===item?'selected':''}}">{{item==='fish'?'灵鱼':item==='tasks'?'修炼':item==='history'?'历练':'设备'}}</view></view>
+    <view class="nav"><view wx:for="{{tabs}}" wx:key="*this" data-tab="{{item}}" bindtap="changeTab" class="nav-item {{tab===item?'selected':''}}">{{item==='fish'?'灵鱼':item==='tasks'?'修炼':item==='history'?'历练':'设备'}}</view></view>
   </block>
 </view>
