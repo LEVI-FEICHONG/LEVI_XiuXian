@@ -1,0 +1,15 @@
+{
+  "description": "LEVI 微信小程序 BLE 原型",
+  "miniprogramRoot": "miniprogram/",
+  "cloudfunctionRoot": "cloudfunctions/",
+  "compileType": "miniprogram",
+  "appid": "touristappid",
+  "projectname": "levi-xiuxian",
+  "setting": {
+    "es6": true,
+    "enhance": true,
+    "urlCheck": true,
+    "minified": false
+  },
+  "libVersion": "3.0.0"
+}

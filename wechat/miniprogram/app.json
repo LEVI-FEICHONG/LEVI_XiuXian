@@ -1,0 +1,12 @@
+{
+  "pages": [
+    "pages/index/index"
+  ],
+  "window": {
+    "navigationBarTitleText": "LEVI · 灵境",
+    "navigationBarBackgroundColor": "#08131f",
+    "navigationBarTextStyle": "white",
+    "backgroundColor": "#08131f"
+  },
+  "sitemapLocation": "sitemap.json"
+}
