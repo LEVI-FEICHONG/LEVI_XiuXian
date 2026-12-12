@@ -9,7 +9,7 @@ const call=(name,args={})=>new Promise((resolve,reject)=>{
 const norm=s=>String(s||'').toUpperCase();
 class FishBLE {
   constructor(onChange){
-    this.change=onChange||(()=>{});this.devices=[];this.conn=null;this.pending=null;this.scanning=false;this.busy=false;this.open=false;
+    this.change=onChange||(()=>{});this.devices=[];this.conn=null;this.pending=null;this.scanning=false;this.busy=false;this.open=false;this.scanText='';
     this.found=e=>{for(const d of e.devices||[]){if(!d.deviceId)continue;const i=this.devices.findIndex(x=>x.deviceId===d.deviceId);const row={deviceId:d.deviceId,name:d.localName||d.name||'LEVI',rssi:d.RSSI};if(i<0)this.devices.push(row);else this.devices[i]=row;}this.emit();};
     this.changed = event => {
       const pending = this.pending;
@@ -30,12 +30,52 @@ class FishBLE {
       pending.resolve(result);
     };
     this.link=e=>{if(this.conn&&e.deviceId===this.conn.deviceId&&!e.connected){this.conn=null;this.cancel('蓝牙已断开');this.emit();}};
-    this.adapter=e=>{if(!e.available){this.conn=null;this.scanning=false;this.cancel('蓝牙不可用');this.emit();}};
+    this.adapter=e=>{if(!e.available){this.conn=null;this.scanning=false;clearTimeout(this.scanTimer);this.scanText='手机蓝牙不可用，请开启蓝牙后再搜索';this.cancel('蓝牙不可用');this.emit();}};
     wx.onBluetoothDeviceFound(this.found);wx.onBLECharacteristicValueChange(this.changed);wx.onBLEConnectionStateChange(this.link);wx.onBluetoothAdapterStateChange(this.adapter);
   }
-  emit(){this.change({devices:this.devices.slice(),connected:!!this.conn,deviceName:this.conn?this.conn.name:'',scanning:this.scanning,busy:this.busy});}
-  async scan(){if(this.busy)throw Error('蓝牙操作进行中');this.busy=true;this.emit();try{await this.stopScan();await call('openBluetoothAdapter');this.open=true;this.devices=[];await call('startBluetoothDevicesDiscovery',{services:[W.SERVICE],allowDuplicatesKey:false});this.scanning=true;this.scanTimer=setTimeout(()=>this.stopScan().catch(()=>{}),15000);}finally{this.busy=false;this.emit();}}
-  async stopScan(){clearTimeout(this.scanTimer);if(this.scanning){this.scanning=false;try{await call('stopBluetoothDevicesDiscovery');}finally{this.emit();}}}
+  emit(){this.change({devices:this.devices.slice(),connected:!!this.conn,deviceName:this.conn?this.conn.name:'',scanning:this.scanning,scanText:this.scanText,busy:this.busy});}
+  async scan() {
+    if (this.busy) throw Error('蓝牙操作进行中');
+    this.busy = true;
+    try {
+      await this.stopScan();
+      this.devices = [];
+      this.scanText = '正在搜索 LEVI…';
+      this.emit();
+      await call('openBluetoothAdapter');
+      this.open = true;
+      await call('startBluetoothDevicesDiscovery', {
+        services: [W.SERVICE],
+        allowDuplicatesKey: true,
+        interval: 500
+      });
+      this.scanning = true;
+      this.scanTimer = setTimeout(() => this.stopScan().catch(() => {}), 15000);
+    } catch (error) {
+      this.scanText = error.message;
+      throw error;
+    } finally {
+      this.busy = false;
+      this.emit();
+    }
+  }
+
+  async stopScan() {
+    clearTimeout(this.scanTimer);
+    if (!this.scanning) return;
+    this.scanning = false;
+    try {
+      await call('stopBluetoothDevicesDiscovery');
+      this.scanText = this.devices.length
+        ? '搜索完成，可以选择设备连接'
+        : '未找到 LEVI，请确认 ESP32 已启动蓝牙模式';
+    } catch (error) {
+      this.scanText = error.message;
+      throw error;
+    } finally {
+      this.emit();
+    }
+  }
   async connect(deviceId){if(this.busy)throw Error('蓝牙操作进行中');this.busy=true;this.emit();let opened=false;try{await this.stopScan();await this.disconnect();await call('createBLEConnection',{deviceId,timeout:10000});opened=true;const services=await call('getBLEDeviceServices',{deviceId});const service=services.services.find(x=>norm(x.uuid)===W.SERVICE);if(!service)throw Error('未找到灵鱼服务');const serviceId=service.uuid;const c=await call('getBLEDeviceCharacteristics',{deviceId,serviceId});const chars={};for(const x of c.characteristics)chars[norm(x.uuid)]=x;for(const uuid of [W.NONCE,W.BODY,W.AUTH,W.ACK])if(!chars[uuid])throw Error('设备协议不完整');if(!chars[W.NONCE].properties.read||!chars[W.BODY].properties.write||!chars[W.AUTH].properties.write||!chars[W.ACK].properties.notify)throw Error('设备特征权限不匹配');this.conn={deviceId,serviceId,chars,name:(this.devices.find(x=>x.deviceId===deviceId)||{}).name||'LEVI'};await call('notifyBLECharacteristicValueChange',{...this.args(W.ACK),state:true});await new Promise(r=>setTimeout(r,150));}catch(e){this.conn=null;if(opened)await call('closeBLEConnection',{deviceId}).catch(()=>{});throw e;}finally{this.busy=false;this.emit();}}
   args(uuid){const c=this.conn;if(!c)throw Error('请先连接灵鱼');return {deviceId:c.deviceId,serviceId:c.serviceId,characteristicId:c.chars[uuid].uuid};}
   wait(uuid, decode = value => value) {

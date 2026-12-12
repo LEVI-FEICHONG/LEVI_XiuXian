@@ -210,3 +210,50 @@ test('normal and major tasks update an established sync from zero to four XP', a
   assert.equal((await S.load()).xp, 4);
   assert.equal(page.lastSyncedRev, page.state.rev);
 });
+
+test('restarting a search reports the same nearby device again without duplicate rows', async t => {
+  const {wx, handlers} = fakeAdapter(t);
+  let searches = 0;
+  let stops = 0;
+  const ble = new FishBLE();
+  const found = () => handlers.get('BluetoothDeviceFound')({
+    devices:[{deviceId:'fish',localName:'LEVI',RSSI:-42}]
+  });
+  wx.openBluetoothAdapter = options => options.success();
+  wx.closeBluetoothAdapter = options => options.success();
+  wx.stopBluetoothDevicesDiscovery = options => { stops++; options.success(); };
+  wx.startBluetoothDevicesDiscovery = options => {
+    assert.deepEqual(options.services, [W.SERVICE]);
+    searches++;
+    if (searches === 1 || options.allowDuplicatesKey) {
+      found();
+      found();
+    }
+    options.success();
+  };
+  await ble.scan();
+  assert.equal(ble.devices.length, 1);
+  await ble.scan();
+  assert.equal(stops, 1);
+  assert.deepEqual(ble.devices, [{deviceId:'fish',name:'LEVI',rssi:-42}]);
+  await ble.dispose();
+});
+
+test('search reports progress and an actionable empty result', async t => {
+  t.mock.timers.enable({apis:['setTimeout']});
+  const {wx} = fakeAdapter(t);
+  let current;
+  const ble = new FishBLE(state => { current = state; });
+  wx.openBluetoothAdapter = options => options.success();
+  wx.closeBluetoothAdapter = options => options.success();
+  wx.startBluetoothDevicesDiscovery = options => options.success();
+  wx.stopBluetoothDevicesDiscovery = options => options.success();
+  await ble.scan();
+  assert.match(current.scanText, /正在搜索/);
+  t.mock.timers.tick(15000);
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(current.scanning, false);
+  assert.match(current.scanText, /未找到 LEVI/);
+  await ble.dispose();
+});

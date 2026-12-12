@@ -47,6 +47,7 @@
     <view wx:if="{{tab==='device'}}">
       <view class="panel"><view class="section">实体灵鱼 · BLE</view><view class="muted">{{connected?'已连接 '+deviceName:'未连接'}}</view><view class="small muted">密钥从 ESP32 串口初始化时获取，仅在本次页面内保存。不要分享密钥。</view><input type="text" password="{{true}}" disabled="{{syncing || busy}}" maxlength="64" placeholder="设备 64 位十六进制密钥" value="{{secret}}" bindinput="setSecret"/>
         <button class="primary" bindtap="scan" disabled="{{busy || working || syncing}}">{{scanning?'重新搜索':'搜索灵鱼设备'}}</button>
+        <view wx:if="{{scanText && !connected}}" class="small status">{{scanText}}</view>
         <view wx:for="{{devices}}" wx:key="deviceId" class="between line"><text>{{item.name}} · {{item.rssi}} dBm</text><button size="mini" disabled="{{busy || syncing}}" data-id="{{item.deviceId}}" bindtap="connect">连接</button></view>
         <button class="primary" bindtap="sync" disabled="{{!connected || busy || working || syncing}}">同步最新修为与境界</button><button bindtap="disconnect" disabled="{{!connected || busy || syncing}}">断开连接</button><view class="small status">{{syncText}}</view>
       </view>

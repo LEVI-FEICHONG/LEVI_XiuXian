@@ -6,7 +6,7 @@ const palette=['#f87171','#38bdf8','#a78bfa','#34d399','#fbbf24'];
 const emptyForm=date=>({title:'',criterion:'',category:1,kind:0,repeat:0,start:date,due:'23:59',project:''});
 const toast=s=>wx.showToast({title:String(s).slice(0,48),icon:'none',duration:2500});
 Page({
-  data:{tabs:['fish','tasks','history','device'],tab:'fish',mode:S.cloud?'云端档案':'本地档案',ready:false,loading:true,working:false,syncing:false,summary:null,progress:0,phaseText:'',theme:'#38bdf8',realms:E.realms,practices:E.practices,kinds,repeats,rows:[],allTasks:[],logs:[],mastery:[],date:'',today:'',form:emptyForm(''),projectName:'',secret:'',devices:[],connected:false,scanning:false,busy:false,deviceName:'',syncText:'尚未同步',error:''},
+  data:{tabs:['fish','tasks','history','device'],tab:'fish',mode:S.cloud?'云端档案':'本地档案',ready:false,loading:true,working:false,syncing:false,summary:null,progress:0,phaseText:'',theme:'#38bdf8',realms:E.realms,practices:E.practices,kinds,repeats,rows:[],allTasks:[],logs:[],mastery:[],date:'',today:'',form:emptyForm(''),projectName:'',secret:'',devices:[],connected:false,scanning:false,busy:false,deviceName:'',scanText:'',syncText:'尚未同步',error:''},
   onLoad(){this.alive=true;this.visible=true;this.verified=false;try{this.ble=new FishBLE(p=>{if(this.alive){if(!p.connected){this.verified=false;clearTimeout(this.autoTimer);if(this.data.connected)this.setData({syncText:'已断开，修为仍保存在档案中'});}this.setData(p);}});}catch(e){this.ble=null;this.setData({syncText:'蓝牙不可用，请使用微信真机'});}this.load();},
   onShow(){this.visible=true;if(this.state&&!this.data.working){this.refresh();if(this.verified&&this.lastSyncedRev!==this.state.rev)this.queueSync();}},
   onHide(){this.visible=false;clearTimeout(this.autoTimer);},
