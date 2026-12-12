@@ -1,4 +1,4 @@
-"""Host-only Bluetooth and screen mocks for the manual BLE mode."""
+"""Host-only Bluetooth and screen mocks for manual and power-on BLE modes."""
 
 import importlib
 from pathlib import Path
@@ -110,6 +110,8 @@ class PeripheralTests(unittest.TestCase):
         self.peripheral = self.backend.FishPeripheral(KEY, self.prefix)
 
     def connect(self, conn=1):
+        if self.peripheral.conn is None:
+            self.ble.advertising = None
         self.ble.handle_irq(1, (conn,))
 
     def submit(self, conn=1):
@@ -192,3 +194,83 @@ class PeripheralTests(unittest.TestCase):
         self.assertEqual(self.animation_calls[0]['benchmark_ms'], 300000)
         self.assertIsInstance(self.animation_calls[0]['overlay'], self.live.SnapshotOverlay)
         self.assertFalse(self.ble.enabled)
+
+    def boot_overlay(self):
+        self.peripheral = self.backend.FishPeripheral(
+            KEY, self.prefix, automatic_advertising=False
+        )
+        self.level = 1
+        time_patch = patch.object(self.live, 'time', SimpleNamespace(
+            ticks_add=lambda now, delay: now + delay,
+            ticks_diff=lambda now, before: now - before,
+        ))
+        time_patch.start()
+        self.addCleanup(time_patch.stop)
+        return self.live.BootOverlay(self.peripheral, SimpleNamespace(value=lambda: self.level))
+
+    def release_boot(self, overlay, start):
+        self.level = 0
+        overlay.poll(start)
+        overlay.poll(start + 50)
+        released = start + self.live.BOOT_HOLD_MS
+        overlay.poll(released - 1)
+        self.assertFalse(self.peripheral.advertising)
+        self.level = 1
+        overlay.poll(released)
+        self.assertFalse(self.peripheral.advertising)
+        overlay.poll(released + 50)
+        return released + 50
+
+    def test_boot_reads_saved_xp_and_only_a_long_press_opens_discovery(self):
+        self.peripheral.store.save(BODY)
+        overlay = self.boot_overlay()
+        panel = SimpleNamespace(show_rows=lambda *_args: None)
+
+        overlay.draw(panel)
+        self.assertEqual(overlay.state['xp'], 4)
+        self.assertIsNone(self.ble.advertising)
+        self.level = 0
+        overlay.poll(50)
+        overlay.poll(100)
+        self.level = 1
+        overlay.poll(200)
+        overlay.poll(250)
+        self.assertIsNone(self.ble.advertising)
+
+        self.level = 0
+        overlay.poll(300)
+        overlay.poll(350)
+        self.level = 1
+        overlay.poll(2300)
+        overlay.poll(2350)
+        self.assertIsNone(self.ble.advertising)
+
+        opened = self.release_boot(overlay, 2400)
+        self.assertTrue(self.ble.advertising)
+        self.assertEqual(overlay.hint, 'LEVI DISCOVERABLE')
+        overlay.draw(panel)
+
+        expires = opened + self.live.DISCOVERY_MS
+        overlay.poll(expires - 1)
+        self.assertTrue(self.ble.advertising)
+        overlay.poll(expires)
+        self.assertIsNone(self.ble.advertising)
+        self.assertEqual(overlay.hint, 'HOLD BOOT 5S')
+
+    def test_disconnect_returns_to_hidden_mode_until_another_button_press(self):
+        overlay = self.boot_overlay()
+        opened = self.release_boot(overlay, 50)
+        self.connect()
+        overlay.poll(opened + 50)
+        self.assertFalse(self.peripheral.advertising)
+        self.assertEqual(overlay.hint, 'WECHAT CONNECTED')
+        self.submit()
+        overlay.poll(opened + 100)
+        self.assertEqual(overlay.state['xp'], 4)
+
+        self.ble.handle_irq(2, (1,))
+        overlay.poll(opened + 150)
+        self.assertIsNone(self.ble.advertising)
+        self.assertEqual(overlay.hint, 'HOLD BOOT 5S')
+        self.release_boot(overlay, opened + 200)
+        self.assertTrue(self.ble.advertising)

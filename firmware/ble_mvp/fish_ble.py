@@ -46,13 +46,15 @@ def ad_field(kind, data):
     return bytes((len(data) + 1, kind)) + data
 
 class FishPeripheral:
-    def __init__(self, key=None, prefix='/ble_fish'):
+    def __init__(self, key=None, prefix='/ble_fish', automatic_advertising=True):
         self.store = SnapshotStore(key if key is not None else read_key(), prefix)
         self.queue = []
         self.overflow = False
         self.conn = None
         self.body = None
         self.closed = False
+        self.automatic_advertising = automatic_advertising
+        self.advertising = False
         self.ble = bluetooth.BLE()
         self.ble.active(True)
         self.ble.config(gap_name='LEVI', rxbuf=512)
@@ -68,11 +70,17 @@ class FishPeripheral:
         self.ble.gatts_set_buffer(self.auth_h, 16)
         self.rotate()
         self.ble.irq(self.irq)
-        self.advertise()
+        if self.automatic_advertising:
+            self.advertise()
 
     def advertise(self):
         adv = ad_field(1, b'\x06') + ad_field(7, bytes(bluetooth.UUID(SERVICE))) + ad_field(9, b'LEVI')
         self.ble.gap_advertise(200000, adv_data=adv)
+        self.advertising = True
+
+    def stop_advertising(self):
+        self.ble.gap_advertise(None)
+        self.advertising = False
 
     def rotate(self):
         self.nonce = os.urandom(16)
@@ -108,11 +116,13 @@ class FishPeripheral:
                     self.ble.gap_disconnect(conn)
                 else:
                     self.conn = conn
+                    self.advertising = False
             elif event == 2:
                 if conn == self.conn:
                     self.conn = None
                     self.rotate()
-                    self.advertise()
+                    if self.automatic_advertising:
+                        self.advertise()
             elif conn == self.conn:
                 if handle == self.body_h:
                     self.body = value if len(value) == 20 else None
@@ -135,7 +145,7 @@ class FishPeripheral:
     def close(self):
         self.closed = True
         try:
-            self.ble.gap_advertise(None)
+            self.stop_advertising()
             if self.conn is not None:
                 self.ble.gap_disconnect(self.conn)
         finally:

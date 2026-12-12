@@ -1,6 +1,7 @@
-"""Manual BLE mode with the V0.1 display driver and animation."""
+"""BLE display modes using the V0.1 driver and animation."""
 
 import framebuf
+import time
 
 from display_test import WIDTH, framebuffer_color
 from fish_animation_test import run as animate
@@ -17,6 +18,11 @@ LABEL = framebuffer_color(0x7DF7)
 WHITE = framebuffer_color(0xFFFF)
 DIM = framebuffer_color(0x29C8)
 HUD_HEIGHT = 72
+DISCOVERY_MS = 60_000
+BUTTON_DEBOUNCE_MS = 30
+BOOT_HOLD_MS = 5000
+BLE_HINT_TOP = 294
+BLE_HINT_HEIGHT = 16
 
 
 class SnapshotOverlay:
@@ -80,10 +86,83 @@ class SnapshotOverlay:
         panel.show_rows(208, HUD_HEIGHT, self.pixels)
 
 
-def run(benchmark_ms=0):
-    """Start from the serial REPL after provisioning and return on Ctrl+C."""
-    peripheral = FishPeripheral()
+class BootOverlay(SnapshotOverlay):
+    def __init__(self, peripheral, button):
+        super().__init__(peripheral)
+        self.button = button
+        self.raw_button = self.stable_button = button.value()
+        self.changed_at = 0
+        self.pressed_at = None
+        self.search_until = None
+        self.hint = 'HOLD BOOT 5S'
+        self.drawn_snapshot = None
+        self.drew_snapshot = False
+        self.hint_pixels = bytearray(WIDTH * BLE_HINT_HEIGHT * 2)
+        self.hint_buffer = framebuf.FrameBuffer(
+            self.hint_pixels, WIDTH, BLE_HINT_HEIGHT, framebuf.RGB565
+        )
+
+    def poll_button(self, now):
+        level = self.button.value()
+        if level != self.raw_button:
+            self.raw_button = level
+            self.changed_at = now
+            return
+        if level == self.stable_button or time.ticks_diff(now, self.changed_at) < BUTTON_DEBOUNCE_MS:
+            return
+        self.stable_button = level
+        if not level:
+            self.pressed_at = self.changed_at
+            return
+
+        pressed_at, self.pressed_at = self.pressed_at, None
+        if (pressed_at is not None and self.peripheral.conn is None
+                and time.ticks_diff(self.changed_at, pressed_at) >= BOOT_HOLD_MS):
+            self.peripheral.advertise()
+            self.search_until = time.ticks_add(now, DISCOVERY_MS)
+
+    def poll(self, now):
+        changed = super().poll(now)
+        self.poll_button(now)
+        if (self.peripheral.advertising and self.search_until is not None
+                and time.ticks_diff(now, self.search_until) >= 0):
+            self.peripheral.stop_advertising()
+
+        if self.peripheral.conn is not None:
+            hint = 'WECHAT CONNECTED'
+        elif self.peripheral.advertising:
+            hint = 'LEVI DISCOVERABLE'
+        else:
+            hint = 'HOLD BOOT 5S'
+        if hint == self.hint:
+            return changed
+        self.hint = hint
+        return True
+
+    def draw(self, panel):
+        if not self.drew_snapshot or self.snapshot is not self.drawn_snapshot:
+            super().draw(panel)
+            self.drawn_snapshot = self.snapshot
+            self.drew_snapshot = True
+
+        self.hint_buffer.fill(0)
+        left = (WIDTH - len(self.hint) * 8) // 2
+        self.hint_buffer.text(self.hint, left, 4, LABEL)
+        panel.show_rows(BLE_HINT_TOP, BLE_HINT_HEIGHT, self.hint_pixels)
+
+
+def run(benchmark_ms=0, boot_button=False):
+    """Render local progress and optionally wait for BOOT before advertising."""
+    peripheral = FishPeripheral(automatic_advertising=not boot_button)
     try:
-        animate(benchmark_ms=benchmark_ms, overlay=SnapshotOverlay(peripheral))
+        if boot_button:
+            from machine import Pin
+            overlay = BootOverlay(peripheral, Pin(0, Pin.IN, Pin.PULL_UP))
+            if overlay.state is not None:
+                print('CYBER FISH: saved BLE xp=%d realm=%d' %
+                      (overlay.state['xp'], overlay.state['realm']))
+        else:
+            overlay = SnapshotOverlay(peripheral)
+        animate(benchmark_ms=benchmark_ms, overlay=overlay)
     finally:
         peripheral.close()

@@ -9,7 +9,7 @@
 - 规则：普通 +1 / 重大 +3，每日最多三个获奖实例、其中重大一次；每周重大最多两次。实例唯一 ID 防重复结算，逾期只记日志，无扣分；突破要求在激活后完成挑战，不消耗累计修为。正式长期门槛暂定为 0/8/30/75/150/260/400/600，与早期测试档分离。
 - 本地模式：不需要服务器即可创建新的测试档案并完成整个养成流程；使用手机本地时间与初次设置时区偏移（不自动处理夏令时）。不声称能核验现实行为。云端模式：可选微信云函数，通过微信上下文 OPENID 隔离用户档案，服务端时间、事务及版本校验结算，关闭数据库客户端直接读写。
 - BLE：手机扫描、连接、服务发现、一次性挑战、认证状态快照、认证回执、重复/旧版本/跨档案拒绝。首次手动确认同步，连接持续且通过认证时自动尝试同步新状态；手机离开或小程序关闭后不会承诺后台同步。
-- ESP32：独立 MicroPython BLE 模块、双槽状态缓存、串口演示与可选独立屏幕演示。旧的 `/cultivation.txt`、`main.py` 与原厂备份均不读取、不覆盖。
+- ESP32 上电后显示 Flash 中的 BLE 档案。开机后按住 BOOT 满 5 秒再松开，开放 60 秒供微信搜索 LEVI。V0.1 入口保存在 `/legacy_main.py`，旧修为仍保存在独立的 `/cultivation.txt`。
 
 ## 目录
 
@@ -34,7 +34,7 @@ node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js
 python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
 ```
 
-联调分支的复测结果、实机步骤和回退方式见 [微信蓝牙联调记录](docs/codex-verification-results.md)。已实测的 V0.1 源码保存在 `firmware/legacy_v01/`，手动 BLE 显示入口为 `firmware/ble_mvp/fish_live.py`。
+联调分支的复测结果、实机步骤和回退方式见 [微信蓝牙联调记录](docs/codex-verification-results.md)。已实测的 V0.1 源码保存在 `firmware/legacy_v01/`，默认 BLE 开机入口为 `firmware/ble_mvp/main.py`，手动显示入口为 `firmware/ble_mvp/fish_live.py`。
 
 ## 启动小程序
 
