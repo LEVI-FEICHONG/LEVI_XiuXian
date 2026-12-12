@@ -1,0 +1,113 @@
+'use strict';
+function makeEngine(){
+  const DAY=86400000, MAX=0xffffffff;
+  const realms=["凡鱼","灵鱼","玄鱼","丹鱼","金鳞","灵蛟","天蛟","真龙"];
+  const thresholds=[0,8,30,75,150,260,400,600];
+  const practices=["炼体诀","悟道诀","历世诀","归元诀","结缘诀"];
+  const challengeNames=["","初窥仙途","灵脉觉醒","聚灵凝丹","金鳞蜕变","鱼跃龙门","天地感悟","九天渡劫"];
+  const challengeHints=["","新完成一次按时普通任务","新完成一次重大事件","7 天内有效修炼 3 天","指定项目：3 个里程碑，至少跨 3 个日期","指定项目：至少 3 个里程碑，跨至少 7 天，最终为重大事件","14 天内有效修炼 8 天","28 天内有效修炼 16 天并完成重大事件"];
+  function requireOk(ok,msg){if(!ok)throw new Error(msg);}
+  const copy=o=>JSON.parse(JSON.stringify(o));
+  const int=(n,min,max)=>Number.isSafeInteger(n)&&n>=min&&n<=max;
+  function localDay(now,offset){return Math.floor((now+offset*60000)/DAY);}
+  function dateText(d){return new Date(d*DAY).toISOString().slice(0,10);}
+  function parseDay(s){requireOk(typeof s==="string"&&/^\d{4}-\d{2}-\d{2}$/.test(s),"日期格式错误"); const t=Date.parse(s+"T00:00:00Z"); requireOk(Number.isFinite(t)&&dateText(t/DAY)===s,"无效日期");return t/DAY;}
+  function week(d){return Math.floor((d-4)/7);}
+  function tidy(s,max,required){requireOk(typeof s==="string","文本格式错误");s=s.trim();requireOk(s.length<=max&&(!required||s.length>0),"文本长度不合适");return s;}
+  function init(id,offset,now){
+    requireOk(typeof id==="string"&&/^[0-9a-f]{16}$/.test(id)&&id!=="0000000000000000","无效档案 ID");
+    requireOk(int(offset,-720,840)&&int(now,0,8640000000000000-86400000),"无效时间");
+    return {schema:1,ruleset:3,id,offset,rev:0,lastTime:now,xp:0,realm:0,practice:0,mastery:[0,0,0,0,0],tasks:[],log:[],challenge:null};
+  }
+  function phase(s){return s.realm===7?"max":s.challenge?(s.challenge.ready?"ready":"bottleneck"):"progress";}
+  function taskOnDay(t,d){return d>=t.start&&(t.archived===null||d<t.archived)&&(t.repeat==="once"?d===t.start:t.repeat==="daily"||((d-t.start)%7===0));}
+  function occurrences(s,d){
+    const seen={};s.log.forEach(x=>seen[x.id]=x);
+    return s.tasks.filter(t=>taskOnDay(t,d)).map(t=>({id:t.id+"@"+d,task:t,done:seen[t.id+"@"+d]||null}));
+  }
+  function activate(s){
+    if(s.realm<7&&s.xp>=thresholds[s.realm+1]&&!s.challenge){s.challenge={target:s.realm+1,after:s.rev,project:"",ready:false};}
+  }
+  function projectProgress(rows){
+    const distinct={};const dates={};let first=null,last=null;
+    rows.forEach(e=>{if(!distinct[e.taskId]){distinct[e.taskId]=true;dates[e.day]=true;first=first===null?e.day:Math.min(first,e.day);last=last===null?e.day:Math.max(last,e.day);}});
+    return {count:Object.keys(distinct).length,days:Object.keys(dates).length,span:first===null?0:last-first+1};
+  }
+  function metrics(s){
+    const c=s.challenge;if(!c)return null;
+    const rows=s.log.filter(e=>e.valid&&e.seq>c.after);
+    let result={count:0,goal:1,days:0,span:0,major:false,ready:c.ready};
+    if(c.target===1||c.target===2){result.count=rows.filter(e=>e.kind===(c.target===1?"normal":"major")).length;result.met=result.count>=1;}
+    else if([3,6,7].includes(c.target)){
+      const win=c.target===3?7:c.target===6?14:28;
+      const goal=c.target===3?3:c.target===6?8:16;
+      const end=rows.length?rows[rows.length-1].day:localDay(s.lastTime,s.offset);
+      const inWindow=rows.filter(e=>e.day>=end-win+1&&e.day<=end);
+      result.count=new Set(inWindow.map(e=>e.day)).size;result.goal=goal;result.major=inWindow.some(e=>e.kind==="major");result.met=result.count>=goal&&(c.target!==7||result.major);
+    }else{
+      const selected=c.project?rows.filter(e=>e.project===c.project&&e.once):[];
+      const m=projectProgress(selected);result.count=m.count;result.goal=3;result.days=m.days;result.span=m.span;
+      const last=selected[selected.length-1];
+      result.major=!!last&&last.kind==="major";
+      result.met=!!c.project&&m.count>=3&&(c.target===4?m.days>=3:m.span>=7&&result.major);
+    }
+    return result;
+  }
+  function updateChallenge(s){if(s.challenge&&!s.challenge.ready&&metrics(s).met)s.challenge.ready=true;}
+  function transition(old,a,now){
+    requireOk(old&&old.schema===1&&old.ruleset===3,"档案版本不支持");
+    requireOk(a&&typeof a.type==="string"&&int(now,0,8640000000000000-86400000),"操作错误");
+    requireOk(now>=old.lastTime,"时钟回拨，请校准时间后重试");
+    requireOk(old.rev<MAX,"档案版本已达上限");
+    const s=copy(old), today=localDay(now,s.offset);
+    if(a.type==="complete"){
+      const t=s.tasks.find(x=>x.id===a.taskId),d=parseDay(a.date);
+      const id=a.taskId+"@"+d,previous=s.log.find(e=>e.id===id);
+      if(previous)return {state:old,result:{code:"duplicate",reward:previous.reward}};
+      requireOk(t&&d<=today&&taskOnDay(t,d),"任务实例不存在或尚未开始");
+      const minute=Math.floor((now+s.offset*60000-d*DAY)/60000);
+      const valid=d===today&&minute<t.due&&now>=t.createdAt;
+      const earned=s.log.filter(e=>e.reward>0);
+      const daily=earned.filter(e=>e.day===today);
+      const majorWeek=earned.filter(e=>e.kind==="major"&&week(e.day)===week(today)).length;
+      const allowed=valid&&daily.length<3&&(t.kind!=="major"||(!daily.some(e=>e.kind==="major")&&majorWeek<2));
+      const reward=allowed?(t.kind==="major"?3:1):0;
+      requireOk(s.log.length<10000,"记录已达原型容量上限，请先备份");
+      s.rev++;s.lastTime=now;
+      s.log.push({id,taskId:t.id,title:t.title,kind:t.kind,category:t.category,project:t.project,once:t.repeat==="once",date:d,day:today,at:now,valid,reward,seq:s.rev});
+      requireOk(s.xp+reward<=MAX,"修为超出范围");s.xp+=reward;
+      if(reward)s.mastery[t.category]++;
+      updateChallenge(s);activate(s);
+      return {state:s,result:{code:valid?(reward?"reward":"cap"):"late",reward}};
+    }
+    s.rev++;s.lastTime=now;
+    if(a.type==="create"){
+      requireOk(s.tasks.length<250,"任务已达原型容量上限");
+      const start=parseDay(a.start);
+      requireOk(start>=today&&start<=today+366,"开始日期须在未来一年内（含今天）");
+      requireOk(["once","daily","weekly"].includes(a.repeat)&&["normal","major"].includes(a.kind)&&int(a.category,0,4)&&int(a.due,1,1440),"任务参数错误");
+      const project=tidy(a.project||"",32,false);
+      requireOk(!project||a.repeat==="once","项目里程碑须为一次性任务");
+      s.tasks.push({id:"t"+s.rev,title:tidy(a.title,64,true),criterion:tidy(a.criterion||"",120,false),category:a.category,kind:a.kind,repeat:a.repeat,start,due:a.due,project,createdAt:now,archived:null});
+    }else if(a.type==="archive"){
+      const t=s.tasks.find(x=>x.id===a.taskId);
+      requireOk(t&&t.archived===null,"任务不存在或已停用");t.archived=today;
+    }else if(a.type==="practice"){
+      requireOk(int(a.practice,0,4),"功法错误");s.practice=a.practice;
+    }else if(a.type==="project"){
+      requireOk(s.challenge&&!s.challenge.ready&&[4,5].includes(s.challenge.target),"当前没有待选择的项目挑战");
+      const project=tidy(a.project,32,true);
+      if(project!==s.challenge.project){s.challenge.project=project;s.challenge.after=s.rev;}
+    }else if(a.type==="breakthrough"){
+      requireOk(phase(s)==="ready","尚未满足突破条件");
+      s.realm++;s.challenge=null;activate(s);
+    }else throw new Error("未知操作");
+    return {state:s,result:{code:"ok",reward:0}};
+  }
+  function summary(s){
+    const count=s.mastery[s.practice];const tier=count>=30?3:count>=15?2:count>=5?1:0;
+    return {id:s.id,rev:s.rev,xp:s.xp,realm:s.realm,realmName:realms[s.realm],phase:phase(s),practice:s.practice,tier,next:s.realm===7?null:thresholds[s.realm+1],challenge:s.challenge?{...s.challenge,name:challengeNames[s.challenge.target],hint:challengeHints[s.challenge.target],metrics:metrics(s)}:null};
+  }
+  return {init,transition,summary,occurrences,localDay,dateText,parseDay,phase,realms,thresholds,practices,challengeNames,challengeHints};
+}
+module.exports=makeEngine();
