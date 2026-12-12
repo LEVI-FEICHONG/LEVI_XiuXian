@@ -1,0 +1,162 @@
+{
+  "schema_version": 1,
+  "ruleset_id": "v03-long-term-proposal",
+  "status": "proposal_not_deployed",
+  "xp": {
+    "normal": 1,
+    "major": 3,
+    "rewarded_occurrences_per_local_day": 3,
+    "rewarded_major_per_local_day": 1,
+    "rewarded_major_per_local_week": 2,
+    "week_starts": "Monday",
+    "over_cap": "record_without_xp",
+    "late_completion": "record_without_xp",
+    "deduplication": "unique_occurrence_id"
+  },
+  "realms": [
+    {
+      "id": 0,
+      "name": "凡鱼",
+      "entry_xp": 0,
+      "visual": "普通鱼形",
+      "breakthrough": null
+    },
+    {
+      "id": 1,
+      "name": "灵鱼",
+      "entry_xp": 8,
+      "visual": "青蓝发光",
+      "breakthrough": {
+        "type": "new_normal",
+        "count": 1
+      }
+    },
+    {
+      "id": 2,
+      "name": "玄鱼",
+      "entry_xp": 30,
+      "visual": "灵脉与功法属性色",
+      "breakthrough": {
+        "type": "new_major",
+        "count": 1
+      }
+    },
+    {
+      "id": 3,
+      "name": "丹鱼",
+      "entry_xp": 75,
+      "visual": "灵丹光核",
+      "breakthrough": {
+        "type": "rolling_active_days",
+        "days": 3,
+        "window_calendar_days": 7
+      }
+    },
+    {
+      "id": 4,
+      "name": "金鳞",
+      "entry_xp": 150,
+      "visual": "金色鳞片与尾鳍",
+      "breakthrough": {
+        "type": "project_milestones",
+        "distinct_milestones": 3,
+        "min_distinct_dates": 3
+      }
+    },
+    {
+      "id": 5,
+      "name": "灵蛟",
+      "entry_xp": 260,
+      "visual": "龙角和蛟形轮廓",
+      "breakthrough": {
+        "type": "project_major",
+        "distinct_milestones_including_final": 3,
+        "min_span_calendar_days": 7,
+        "final_kind": "major"
+      }
+    },
+    {
+      "id": 6,
+      "name": "天蛟",
+      "entry_xp": 400,
+      "visual": "灵气环绕与雷纹",
+      "breakthrough": {
+        "type": "rolling_active_days",
+        "days": 8,
+        "window_calendar_days": 14
+      }
+    },
+    {
+      "id": 7,
+      "name": "真龙",
+      "entry_xp": 600,
+      "visual": "完整龙形与灵气",
+      "breakthrough": {
+        "type": "rolling_active_days_and_major",
+        "days": 16,
+        "window_calendar_days": 28,
+        "major_events": 1
+      }
+    }
+  ],
+  "breakthrough": {
+    "eligible_events": "valid_on_time_occurrences_after_activation_in_event_order",
+    "triggering_threshold_event_counts": false,
+    "manual_confirmation": true,
+    "retain_xp": true,
+    "one_realm_per_confirmation": true,
+    "reset_challenge_on_advancement": true,
+    "unrewarded_valid_occurrences_can_count": true
+  },
+  "practices": [
+    {
+      "id": "body",
+      "name": "炼体诀",
+      "category": "身体修炼",
+      "visual": "赤金"
+    },
+    {
+      "id": "study",
+      "name": "悟道诀",
+      "category": "学习悟道",
+      "visual": "青蓝"
+    },
+    {
+      "id": "work",
+      "name": "历世诀",
+      "category": "事业历练",
+      "visual": "紫色"
+    },
+    {
+      "id": "life",
+      "name": "归元诀",
+      "category": "生活修行",
+      "visual": "翠绿"
+    },
+    {
+      "id": "relations",
+      "name": "结缘诀",
+      "category": "人际因缘",
+      "visual": "暖金"
+    }
+  ],
+  "mastery": {
+    "per_rewarded_occurrence": 1,
+    "visual_unlocks": [
+      5,
+      15,
+      30
+    ],
+    "xp_multiplier": 1
+  },
+  "clock": {
+    "requires_confirmed_local_date": true,
+    "timezone_policy": "user_configured_fixed_until_explicit_change",
+    "clock_anomaly": "hold_new_timed_awards_until_reconciled"
+  },
+  "compatibility": {
+    "development_profile": "v0.2 reference: 0,5,15",
+    "automatic_migration": false,
+    "existing_device_data": "preserve_without_reinterpretation"
+  }
+}
