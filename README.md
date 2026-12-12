@@ -30,10 +30,11 @@
 ```sh
 node wechat/tests/engine.test.js
 node wechat/tests/wire.test.js
+node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js
 python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
 ```
 
-本轮实际完成：V8 中运行与提交代码同源的规则测试 19 项、协议/加密向量检查 7 项；CPython 中执行提交前的 ESP32 纯逻辑存档测试 11 项（通过 Git blob SHA 核对源文件与测试文件一致）。未在微信开发者工具运行或编译 WXML，未部署云函数，未测试 BLE 无线通信或实际屏幕。测试范围及未完成实机用例见联调文档。仓库 CI 配置用于后续重复执行，不把待运行的 CI 视为通过。
+联调分支的复测结果、实机步骤和回退方式见 [微信蓝牙联调记录](docs/codex-verification-results.md)。已实测的 V0.1 源码保存在 `firmware/legacy_v01/`，手动 BLE 显示入口为 `firmware/ble_mvp/fish_live.py`。
 
 ## 启动小程序
 
