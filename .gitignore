@@ -1,0 +1,15 @@
+# Local build / credentials / personal data
+__pycache__/
+*.pyc
+node_modules/
+wechat/project.private.config.json
+*.bin
+*.pem
+*.key
+*.db
+*.sqlite*
+/firmware/backups/
+/firmware/**/cultivation.txt
+/firmware/**/ble_key.bin
+/firmware/**/ble_fish.a
+/firmware/**/ble_fish.b

@@ -45,12 +45,12 @@
     </view>
     <view wx:if="{{tab==='history'}}" class="panel"><view class="section">历练记录 · 最近 80 条</view><view wx:if="{{!logs.length}}" class="empty muted">尚无完成记录。</view><view wx:for="{{logs}}" wx:key="id" class="between line"><view class="flex">{{item.title}}<view class="small muted">{{item.date}} · {{item.kind}}</view></view><text class="reward">{{item.reward}}</text></view><button bindtap="exportData">导出完整档案</button></view>
     <view wx:if="{{tab==='device'}}">
-      <view class="panel"><view class="section">实体灵鱼 · BLE</view><view class="muted">{{connected?'已连接 '+deviceName:'未连接'}}</view><view class="small muted">密钥从 ESP32 串口初始化时获取，仅在本次页面内保存。不要分享密钥。</view><input type="text" password="{{true}}" maxlength="64" placeholder="设备 64 位十六进制密钥" value="{{secret}}" bindinput="setSecret"/>
-        <button class="primary" bindtap="scan" disabled="{{busy || working}}">{{scanning?'重新搜索':'搜索灵鱼设备'}}</button>
-        <view wx:for="{{devices}}" wx:key="deviceId" class="between line"><text>{{item.name}} · {{item.rssi}} dBm</text><button size="mini" disabled="{{busy}}" data-id="{{item.deviceId}}" bindtap="connect">连接</button></view>
-        <button class="primary" bindtap="sync" disabled="{{!connected || busy || working}}">同步最新修为与境界</button><button bindtap="disconnect" disabled="{{!connected || busy}}">断开连接</button><view class="small status">{{syncText}}</view>
+      <view class="panel"><view class="section">实体灵鱼 · BLE</view><view class="muted">{{connected?'已连接 '+deviceName:'未连接'}}</view><view class="small muted">密钥从 ESP32 串口初始化时获取，仅在本次页面内保存。不要分享密钥。</view><input type="text" password="{{true}}" disabled="{{syncing || busy}}" maxlength="64" placeholder="设备 64 位十六进制密钥" value="{{secret}}" bindinput="setSecret"/>
+        <button class="primary" bindtap="scan" disabled="{{busy || working || syncing}}">{{scanning?'重新搜索':'搜索灵鱼设备'}}</button>
+        <view wx:for="{{devices}}" wx:key="deviceId" class="between line"><text>{{item.name}} · {{item.rssi}} dBm</text><button size="mini" disabled="{{busy || syncing}}" data-id="{{item.deviceId}}" bindtap="connect">连接</button></view>
+        <button class="primary" bindtap="sync" disabled="{{!connected || busy || working || syncing}}">同步最新修为与境界</button><button bindtap="disconnect" disabled="{{!connected || busy || syncing}}">断开连接</button><view class="small status">{{syncText}}</view>
       </view>
-      <view class="panel"><view class="section">我的档案</view><view class="muted">{{mode}} · {{summary.id}}</view><view class="muted small">云端模式需真实 AppID 和云环境；本地与云端档案独立，不自动迁移。蓝牙连接时手动同步。</view><button bindtap="load" disabled="{{working || loading}}">刷新档案</button><button bindtap="exportData">导出档案</button></view>
+      <view class="panel"><view class="section">我的档案</view><view class="muted">{{mode}} · {{summary.id}}</view><view class="muted small">云端模式需真实 AppID 和云环境；本地与云端档案独立，不自动迁移。首次手动认证同步；连接保持时，新修为自动尝试同步。离开页面或断开后不承诺后台同步。</view><button bindtap="load" disabled="{{working || loading}}">刷新档案</button><button bindtap="exportData">导出档案</button></view>
     </view>
     <view class="nav"><view wx:for="{{tabs}}" wx:key="*this" data-tab="{{item}}" bindtap="changeTab" class="{{tab===item?'selected':''}}">{{item==='fish'?'灵鱼':item==='tasks'?'修炼':item==='history'?'历练':'设备'}}</view></view>
   </block>

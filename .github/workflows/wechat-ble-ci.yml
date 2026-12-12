@@ -1,0 +1,29 @@
+name: WeChat BLE prototype checks
+on:
+  push:
+    branches: ['chatgpt/wechat-ble-mvp']
+  pull_request:
+    paths:
+      - 'wechat/**'
+      - 'firmware/ble_mvp/**'
+permissions:
+  contents: read
+jobs:
+  host-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Check JavaScript syntax and rule copies
+        run: |
+          find wechat -name '*.js' -print0 | xargs -0 -n1 node --check
+          cmp wechat/miniprogram/lib/engine.js wechat/cloudfunctions/cultivation/engine.js
+      - run: node wechat/tests/engine.test.js
+      - run: node wechat/tests/wire.test.js
+      - run: python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
+      - run: python -m compileall -q firmware/ble_mvp
