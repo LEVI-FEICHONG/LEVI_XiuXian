@@ -1,28 +1,71 @@
 <view class="page">
-  <view class="header"><view><text class="eyebrow">LEVI · 灵境</text><view class="title">我的修仙世界</view></view><text class="mode">{{mode}}</text></view>
+  <view class="header">
+    <view class="title">{{guide?'八境图鉴':tab==='fish'?'我的灵鱼':tab==='tasks'?'修炼计划':tab==='history'?'历练':'我的设备'}}</view>
+    <text class="mode">{{mode}}</text>
+  </view>
   <view wx:if="{{loading}}" class="panel muted">正在读取档案…</view>
   <view wx:if="{{error}}" class="error">{{error}} <button size="mini" bindtap="load" disabled="{{loading || working}}">刷新</button></view>
   <block wx:if="{{ready}}">
     <view wx:if="{{tab==='fish'}}">
       <view class="fish-panel">
-        <view class="between"><text class="realm">{{summary.realmName}}</text><text class="phase">{{phaseText}}</text></view>
-        <view class="fish-art"><view class="glow" style="background:{{theme}}"></view><view class="fish-tail" style="background:{{theme}}"></view><view class="fish-body" style="background:{{theme}}"><view class="eye"></view></view><view wx:if="{{summary.realm>=3}}" class="orb"></view><text wx:if="{{summary.realm>=5}}" class="horn">✧</text></view>
-        <view class="between"><text class="xp">{{summary.xp}}<text class="small"> 修为</text></text><text class="muted">{{summary.next===null?'已达真龙':'下一门槛 '+summary.next}}</text></view>
-        <view class="track"><view class="fill" style="width:{{progress}}%;background:{{theme}}"></view></view>
-        <view class="small muted">{{connected?'BLE 已连接':'实体灵鱼未连接'}} · 版本 {{summary.rev}}</view>
-      </view>
-      <view class="panel" wx:if="{{summary.challenge}}">
-        <view class="between"><text class="section">{{summary.challenge.name}}</text><text class="phase">{{summary.challenge.ready?'条件已达成':'瓶颈挑战'}}</text></view>
-        <view class="muted">{{summary.challenge.hint}}</view><view class="big">{{summary.challenge.metrics.count}} / {{summary.challenge.metrics.goal}}</view>
-        <view wx:if="{{summary.challenge.target===4 || summary.challenge.target===5}}">
-          <view class="muted">有效日期 {{summary.challenge.metrics.days}} 天 · 跨度 {{summary.challenge.metrics.span}} 天</view>
-          <input value="{{projectName}}" placeholder="挑战项目名（与任务项目名一致）" maxlength="32" bindinput="setProject" disabled="{{summary.challenge.ready}}"/>
-          <button bindtap="chooseProject" disabled="{{working || summary.challenge.ready}}">确认挑战项目（更换会重置进度）</button>
+        <view class="between scene-head">
+          <view class="identity">
+            <text class="realm">{{guide?guide.name:summary.realmName}}</text>
+            <text class="phase">{{guide?'图鉴预览':celebrating?'突破成功':phaseText}}</text>
+          </view>
+          <button wx:if="{{guide}}" class="guide-link" bindtap="returnToFish">返回灵鱼</button>
+          <button wx:else class="guide-link" bindtap="inspectRealm" data-realm="{{nextRealm?nextRealm.index:summary.realm}}" disabled="{{working}}">八境图鉴  〉</button>
         </view>
-        <button class="primary" bindtap="breakthrough" disabled="{{working || !summary.challenge.ready}}">确认突破</button>
+        <spirit-scene scene="{{scene}}"></spirit-scene>
+        <view wx:if="{{guide}}" class="scene-info">
+          <view class="between"><text class="guide-name">{{guide.form}}</text><text class="muted">入境修为 {{guide.threshold}}</text></view>
+          <view class="guide-hint">{{guide.index===0?'初始形态，完成修炼任务积累修为。':guide.challenge+' · '+guide.hint}}</view>
+        </view>
+        <view wx:else class="scene-info">
+          <view class="between">
+            <view><text class="xp">{{summary.xp}}</text><text class="unit">修为</text></view>
+            <text class="muted">{{nextRealm?'下一境 · '+nextRealm.name+'   '+summary.next:'真龙 · 圆满'}}</text>
+          </view>
+          <view class="track"><view class="fill" style="width:{{progress}}%;background:{{theme}}"></view></view>
+          <view class="between small muted">
+            <text>{{practices[summary.practice]}} · {{summary.tier===0?'初习':summary.tier+' 层'}}</text>
+            <text>{{connected?'设备已连接':'设备未连接'}} · 版本 {{summary.rev}}</text>
+          </view>
+        </view>
       </view>
-      <view class="panel"><view class="section">五大功法</view><view wx:for="{{mastery}}" wx:key="index" class="between line" data-index="{{item.index}}" bindtap="selectPractice"><text>{{item.name}} {{item.active?'· 主修':''}}</text><text class="muted">{{item.value}} 次</text></view></view>
-      <button class="primary" bindtap="changeTab" data-tab="tasks" data-today="{{true}}">开始今日修炼</button>
+      <view wx:if="{{guide}}" class="panel">
+        <view class="between"><text class="section">化龙之路</text><text class="muted small">当前 · {{summary.realmName}}</text></view>
+        <view class="atlas-grid">
+          <button wx:for="{{atlas}}" wx:key="index" class="atlas-item {{item.index===guide.index?'chosen':''}}" bindtap="inspectRealm" data-realm="{{item.index}}">
+            <view>{{item.name}}</view><view class="small">{{item.threshold}}</view>
+          </button>
+        </view>
+        <view class="small muted">点选境界查看外观。预览不改变修为，也不会同步到设备。</view>
+      </view>
+      <block wx:else>
+        <view class="panel" wx:if="{{summary.challenge}}">
+          <view class="between"><text class="section">{{summary.challenge.name}}</text><text class="phase">{{summary.challenge.ready?'条件已达成':'瓶颈挑战'}}</text></view>
+          <view class="muted">{{summary.challenge.hint}}</view><view class="big">{{summary.challenge.metrics.count}} / {{summary.challenge.metrics.goal}}</view>
+          <view wx:if="{{summary.challenge.target===4 || summary.challenge.target===5}}">
+            <view class="muted">有效日期 {{summary.challenge.metrics.days}} 天 · 跨度 {{summary.challenge.metrics.span}} 天</view>
+            <input value="{{projectName}}" placeholder="挑战项目名（与任务项目名一致）" maxlength="32" bindinput="setProject" disabled="{{summary.challenge.ready}}"/>
+            <button bindtap="chooseProject" disabled="{{working || summary.challenge.ready}}">确认挑战项目（更换会重置进度）</button>
+          </view>
+          <button class="primary" bindtap="breakthrough" disabled="{{working || !summary.challenge.ready}}">确认突破</button>
+        </view>
+        <button class="primary today-button" bindtap="changeTab" data-tab="tasks" data-today="{{true}}">开始今日修炼</button>
+        <view class="panel">
+          <view class="between"><text class="section">五大功法</text><text class="muted small">点选切换主修</text></view>
+          <view class="practices">
+            <view wx:for="{{mastery}}" wx:key="index" class="practice {{item.active?'master':''}}" data-index="{{item.index}}" bindtap="selectPractice" style="color:{{item.color}}">
+              <view class="sigil"><text class="glyph">{{item.glyph}}</text></view>
+              <view class="practice-title">{{item.name}}</view>
+              <view class="small muted">{{item.value}} 次</view>
+              <view class="selected-label">{{item.active?'主修':''}}</view>
+            </view>
+          </view>
+        </view>
+      </block>
     </view>
     <view wx:if="{{tab==='tasks'}}">
       <view class="panel"><view class="between"><text class="section">修炼任务</text><picker mode="date" value="{{date}}" bindchange="setDate"><text class="phase">{{date}} ▾</text></picker></view>

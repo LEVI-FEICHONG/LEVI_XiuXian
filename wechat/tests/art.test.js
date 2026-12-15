@@ -1,0 +1,43 @@
+'use strict';
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+const {createHash} = require('node:crypto');
+const {drawScene} = require('../miniprogram/lib/art');
+
+// Exercise the real drawing code without a native canvas dependency in CI.
+function frame(realm, practice=1, tier=0, time=1, burst=-1) {
+  const hash=createHash('sha256');
+  let depth=0;
+  const record=(key,...args)=>{
+    for(const n of args)if(typeof n==='number')assert.ok(Number.isFinite(n),key);
+    hash.update(JSON.stringify([key,...args]));
+  };
+  const ctx=new Proxy({globalAlpha:1},{
+    get(target,key){
+      if(key in target)return target[key];
+      return (...args)=>{
+        if(key==='save')depth++;
+        if(key==='restore')assert.ok(--depth>=0);
+        record(key,...args);
+        if(key.endsWith('Gradient'))return {addColorStop:(...values)=>record('stop',...values)};
+      };
+    },
+    set(target,key,value){record(key,value);target[key]=value;return true;}
+  });
+  drawScene(ctx,Object.freeze({realm,practice,tier,phase:realm===7?'max':'progress'}),time,burst);
+  assert.equal(depth,0);
+  return hash.digest('hex');
+}
+
+test('eight forms have different drawings even with identical practice and mastery',()=>{
+  assert.equal(new Set(Array.from({length:8},(_,i)=>frame(i))).size,8);
+});
+
+test('both koi and dragons react to all five practices, mastery, motion and breakthrough',()=>{
+  for(const r of [0,4,5,7]){
+    assert.equal(new Set([0,1,2,3,4].map(p=>frame(r,p))).size,5);
+    assert.equal(new Set([0,1,2,3].map(t=>frame(r,1,t))).size,4);
+    assert.notEqual(frame(r),frame(r,1,0,1.5));
+    assert.notEqual(frame(r),frame(r,1,0,1,0.4));
+  }
+});

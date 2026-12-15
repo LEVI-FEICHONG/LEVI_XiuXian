@@ -1,1 +1,6 @@
-{"navigationBarTitleText":"LEVI · 灵境"}
+{
+  "navigationBarTitleText": "LEVI · 灵境",
+  "usingComponents": {
+    "spirit-scene": "/components/spirit/index"
+  }
+}

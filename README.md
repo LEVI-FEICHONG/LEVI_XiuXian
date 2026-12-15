@@ -1,6 +1,18 @@
 # LEVI · 灵境 — 微信小程序 + BLE 联网养成原型
 
-本分支基于 `codex/wechat-ble-verification` 的 `91f7ae4`，继续开发单人养成原型。手机与设备的实测进度见 [联调记录](docs/codex-verification-results.md)。本次改动不需要更换开机固件。
+本分支基于 `codex/xiuxian-daily-tasks-and-recovery` 的 `9db4610`，新增小程序和 ESP32 的八境进化动画。修为规则、档案格式和 BLE 协议保持不变。之前的手机与设备实测进度见 [联调记录](docs/codex-verification-results.md)。本版动画仍待微信真机和实体屏验证。
+
+## 查看八境进化
+
+1. 在小程序「灵鱼」页点「八境图鉴」，点选凡鱼、灵鱼、玄鱼、丹鱼、金鳞、灵蛟、天蛟或真龙，查看形态、入境修为和挑战要求。预览沿用当前主修与熟练度，不写档、不触发同步。点「返回灵鱼」退出。
+2. 在灵鱼主页点选五大功法之一，可切换真实主修和配色。主修熟练度影响环绕星光数量。切换主修会保存档案，已连接并通过认证时沿用原有同步流程。
+3. 达到修为门槛后完成对应挑战，点「确认突破」。保存成功后页面回到顶部，播放约 2.2 秒的进化动画。切到其他页面或将小程序切到后台会停止绘制。若 Canvas 不可用，页面仍显示境界，任务和结算可继续使用。
+
+### 更新已有 BLE 联调板上的动画
+
+只体验小程序可以跳过此步。旧显示程序可继续接收原协议的档案。要在实体屏上看到新形态，请先备份板上的 `fish_live.py`，保留 H02 驱动 `display_test.py` 和旧动画 `fish_animation_test.py`。依次把 [fish_evolution.py](firmware/ble_mvp/fish_evolution.py) 和 [fish_live.py](firmware/ble_mvp/fish_live.py) 放到板上根目录，核对后重启。沿用原 `main.py`、设备密钥和存档。回退时恢复备份的 `fish_live.py` 并重启。
+
+实体屏使用 240 × 64 像素的局部刷新。首次同步和开机直接显示现有形态，同一档案同步到更新版本且境界提升时播放 32 帧星芒。动画期间继续处理 BLE。实测时可在 REPL 运行 `import fish_live; fish_live.run(benchmark_ms=300000)` 检查帧间隔和剩余堆内存。
 
 ## 日常使用和换机
 
@@ -38,7 +50,7 @@
 ```sh
 node wechat/tests/engine.test.js
 node wechat/tests/wire.test.js
-node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js
+node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js wechat/tests/spirit.test.js wechat/tests/art.test.js
 python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
 python -m unittest discover -s prototypes -p 'test_*.py' -v
 ```
@@ -49,4 +61,4 @@ python -m unittest discover -s prototypes -p 'test_*.py' -v
 
 安装微信开发者工具，导入本仓库的 `wechat/` 目录（不是整个仓库或 miniprogram 子目录）。项目内 AppID 是 touristappid 占位，开发者工具支持的测试方式以实际账号为准；真机预览及云开发须配置真实 AppID 和权限。默认 `wechat/miniprogram/config.js` 的 cloudEnv 为空，本地测试即可使用所有核心养成功能。蓝牙必须用手机微信真机测试，不依赖桌面模拟器成功连接硬件。
 
-仓库不包含实际云环境、AppID 或设备密钥。新板运行开机程序还需要已有的 `display_test.py`、`fish_animation_test.py` 和独立初始化的设备密钥。具体文件与保留旧存档的方法见 [联调记录](docs/codex-verification-results.md)。
+仓库不包含实际云环境、AppID 或设备密钥。新板需要 [H02 显示驱动](firmware/legacy_v01/bringup/display_test/display_test.py)、独立初始化的设备密钥和 `firmware/ble_mvp/` 中的 `fish_sync_core.py`、`fish_ble.py`、`fish_hud_glyphs.py`、`fish_evolution.py`、`fish_live.py` 及 `main.py`。保留旧存档的方法见 [联调记录](docs/codex-verification-results.md)。

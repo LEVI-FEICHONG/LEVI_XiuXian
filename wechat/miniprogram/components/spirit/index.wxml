@@ -1,0 +1,7 @@
+<view class="stage">
+  <canvas id="spirit" type="2d" class="scene {{unavailable?'off':''}}"></canvas>
+  <view wx:if="{{unavailable}}" class="still">
+    <view class="seal">{{realms[scene.realm]}}</view>
+    <text class="hint">动画暂不可用，修炼进度不受影响</text>
+  </view>
+</view>

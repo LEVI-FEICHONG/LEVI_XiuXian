@@ -264,3 +264,72 @@ test('a backup dated in the future is refused until the phone clock catches up',
   await page.restoreData();
   assert.deepEqual(await S.load(), future);
 });
+
+test('the realm guide changes only the illustration and always returns to the live fish', async t => {
+  const page = await openPage(t);
+  const saved = await S.load();
+  page.verified = true;
+  page.data.connected = true;
+  page.lastSyncedRev = saved.rev;
+  page.syncState = () => assert.fail('preview cannot sync');
+  page.inspectRealm(tap({realm:7}));
+  assert.equal(page.data.scene.realm, 7);
+  assert.equal(page.data.scene.preview, true);
+  assert.equal(page.data.guide.name, '真龙');
+  assert.equal(page.data.guide.threshold, 600);
+  assert.equal(page.data.summary.realm, 0);
+  await page.breakthrough();
+  await page.selectPractice(tap({index:3}));
+  t.mock.timers.tick(1000);
+  assert.deepEqual(await S.load(), saved);
+  page.inspectRealm(tap({realm:9}));
+  assert.equal(page.data.scene.realm, 7);
+  page.changeTab(tap({tab:'tasks'}));
+  page.changeTab(tap({tab:'fish'}));
+  assert.equal(page.data.scene.preview, false);
+  assert.equal(page.data.scene.realm, 0);
+  assert.equal(page.data.scene.burstId, 0);
+});
+
+test('only a committed breakthrough triggers the live animation and practice changes keep its ID', async t => {
+  let state = E.init('0123456789abcdef',480,sunday-10*86400000);
+  state = E.transition(state,{...task, start:'2026-12-03'},state.lastTime).state;
+  for (let i=0;i<9;i++) {
+    const at=state.lastTime+86400000;
+    state=E.transition(state,{type:'complete',taskId:'t1',date:E.dateText(E.localDay(at,480))},at).state;
+  }
+  const page=await openPage(t,state);
+  assert.equal(page.data.scene.phase,'ready');
+  assert.equal(page.data.scene.burstId,0);
+  const write=wx.setStorageSync;
+  const scrolls=[],messages=[];
+  wx.pageScrollTo=options=>scrolls.push(options.scrollTop);
+  wx.showToast=options=>messages.push(options.title);
+  wx.setStorageSync=()=>{throw Error('quota');};
+  await page.breakthrough();
+  assert.equal(page.data.scene.burstId,0);
+  assert.equal(page.data.scene.realm,0);
+  assert.deepEqual(scrolls,[]);
+  assert.ok(page.data.error);
+  messages.length=0;
+  wx.setStorageSync=write;
+  await page.breakthrough();
+  assert.deepEqual(scrolls,[0]);
+  assert.deepEqual(messages,[]);
+  assert.equal(page.data.celebrating,true);
+  t.mock.timers.tick(2300);
+  assert.equal(page.data.celebrating,false);
+  assert.equal(page.data.scene.realm,1);
+  assert.equal(page.data.scene.burstId,1);
+  assert.equal(page.data.scene.tier,1);
+  assert.equal((await S.load()).xp,9);
+  await page.selectPractice(tap({index:4}));
+  assert.equal(page.data.scene.practice,4);
+  assert.equal(page.data.scene.tier,0);
+  assert.equal(page.data.scene.burstId,1);
+  page.inspectRealm(tap({realm:2}));
+  page.returnToFish();
+  assert.equal(page.data.scene.realm,1);
+  assert.equal(page.data.scene.burstId,1);
+  assert.equal((await S.load()).rev,state.rev+2);
+});
