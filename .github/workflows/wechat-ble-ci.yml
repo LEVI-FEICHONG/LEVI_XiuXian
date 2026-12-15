@@ -1,11 +1,13 @@
 name: WeChat BLE prototype checks
 on:
   push:
-    branches: ['chatgpt/wechat-ble-mvp']
+    branches: ['chatgpt/wechat-ble-mvp', 'codex/wechat-ble-verification', 'codex/xiuxian-daily-tasks-and-recovery']
   pull_request:
     paths:
       - 'wechat/**'
       - 'firmware/ble_mvp/**'
+      - 'prototypes/**'
+      - '.github/workflows/wechat-ble-ci.yml'
 permissions:
   contents: read
 jobs:
@@ -25,6 +27,7 @@ jobs:
           cmp wechat/miniprogram/lib/engine.js wechat/cloudfunctions/cultivation/engine.js
       - run: node wechat/tests/engine.test.js
       - run: node wechat/tests/wire.test.js
-      - run: node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js
+      - run: node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js
       - run: python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
+      - run: python -m unittest discover -s prototypes -p 'test_*.py' -v
       - run: python -m compileall -q firmware/ble_mvp
