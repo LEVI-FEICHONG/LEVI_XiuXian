@@ -30,6 +30,26 @@
 .atlas-grid{margin:18rpx 0}
 .atlas-item{width:23%;font-size:28rpx;line-height:1.55;margin:0 0 14rpx;padding:17rpx 0;background:#0a1927;border:2rpx solid #284251;color:#b9cbd0}
 .atlas-item.chosen{color:#ffdf99;border-color:#d8b36d;background:#273237}
+.balance,.week{display:flex;align-items:center;justify-content:space-between}
+.balance{font-size:29rpx;color:#8eead9;font-weight:600}
+.drop{width:20rpx;height:20rpx;margin-right:15rpx;transform:rotate(-45deg);border-radius:55% 0 55% 55%;background:linear-gradient(120deg,#218591,#befff1);border:2rpx solid #aff2eb}
+.water-hint{margin-top:15rpx;border-top:1rpx solid #234053;padding-top:8rpx}
+.home-head{padding-bottom:18rpx}
+.home-grid{margin:12rpx 0 4rpx}
+.home-choice{font-size:26rpx;padding:12rpx 0}
+.home-color{width:50rpx;height:6rpx;border-radius:4rpx;margin:0 auto 10rpx}
+.home-0{background:#83cbb6}
+.home-1{background:#ffb4bd}
+.home-2{background:#ef9159}
+.home-3{background:#abd4ff}
+.home-note,.move-in{margin:0;text-align:center;line-height:70rpx;font-size:26rpx}
+.sign-in,.claim{margin:0;padding:0 25rpx;font-size:26rpx;line-height:2.6}
+.week{margin:24rpx -10rpx}
+.day{text-align:center;color:#9fb6c1;font-size:22rpx;width:14.28%}
+.day-stamp{width:54rpx;line-height:54rpx;margin:0 auto 10rpx;border:2rpx solid #2b4858;border-radius:50%;font-size:28rpx;background:#0a1b29}
+.day.signed{color:#92e7d5}
+.signed .day-stamp{background:#164942;border-color:#47a793}
+.restore-hint{color:#e8c78a;margin-top:12rpx}
 .small{font-size:23rpx}
 .muted{color:#a0b6c4;line-height:1.7}
 .section{font-size:32rpx;font-weight:600;margin-bottom:14rpx}
@@ -45,5 +65,5 @@
 .status{color:#8ed9cb;margin-top:20rpx;word-break:break-all}
 .empty{padding:30rpx 0}
 .nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:#0d2030;border-top:1rpx solid #294151;padding:0 0 env(safe-area-inset-bottom)}
-.nav-item{width:25%;padding:28rpx 0;text-align:center;color:#91a6b6}
+.nav-item{width:20%;padding:28rpx 0;text-align:center;color:#91a6b6}
 .nav .selected{color:#80ebd7;font-weight:600;background:linear-gradient(180deg,#10403e,transparent)}

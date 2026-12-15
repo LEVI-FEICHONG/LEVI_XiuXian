@@ -1,7 +1,8 @@
 <view class="page">
   <view class="header">
-    <view class="title">{{guide?'八境图鉴':tab==='fish'?'我的灵鱼':tab==='tasks'?'修炼计划':tab==='history'?'历练':'我的设备'}}</view>
-    <text class="mode">{{mode}}</text>
+    <view class="title">{{guide?'八境图鉴':tab==='fish'?'我的灵鱼':tab==='tasks'?'修炼计划':tab==='abode'?'我的洞府':tab==='history'?'历练':'我的设备'}}</view>
+    <view wx:if="{{tab==='abode' && abode}}" class="balance"><view class="drop"></view>灵露 {{abode.dew}}</view>
+    <text wx:else class="mode">{{mode}}</text>
   </view>
   <view wx:if="{{loading}}" class="panel muted">正在读取档案…</view>
   <view wx:if="{{error}}" class="error">{{error}} <button size="mini" bindtap="load" disabled="{{loading || working}}">刷新</button></view>
@@ -30,6 +31,10 @@
           <view class="between small muted">
             <text>{{practices[summary.practice]}} · {{summary.tier===0?'初习':summary.tier+' 层'}}</text>
             <text>{{connected?'设备已连接':'设备未连接'}} · 版本 {{summary.rev}}</text>
+          </view>
+          <view class="between water-hint">
+            <text class="small muted">{{place.name}} · 轻点水面投珠</text>
+            <button class="guide-link" data-tab="abode" bindtap="changeTab">{{!abode.checked?'去签到':abode.readyCount?'领取成就':'换洞府'}}  〉</button>
           </view>
         </view>
       </view>
@@ -67,6 +72,58 @@
         </view>
       </block>
     </view>
+    <view wx:if="{{tab==='abode'}}">
+      <view class="fish-panel">
+        <view class="between scene-head home-head">
+          <text class="realm">{{place.name}}</text>
+          <text class="phase">{{scene.preview?'洞府预览':'当前洞府'}}</text>
+        </view>
+        <spirit-scene scene="{{scene}}"></spirit-scene>
+        <view class="scene-info">
+          <view class="atlas-grid home-grid">
+            <button wx:for="{{abode.homes}}" wx:key="id" bindtap="previewHome" data-id="{{item.id}}"
+              class="atlas-item home-choice {{place.id===item.id?'chosen':''}}" disabled="{{working}}">
+              <view class="home-color home-{{item.id}}"></view>
+              <view>{{item.name}}</view>
+              <view class="small">{{item.id===abode.home?'已入住':item.owned?'已拥有':item.cost+' 灵露'}}</view>
+            </button>
+          </view>
+          <view wx:if="{{!scene.preview}}" class="home-note muted">轻点水面投珠，或点选其他洞府预览</view>
+          <button wx:else class="primary move-in" bindtap="useHome"
+            disabled="{{working || loading || (!place.owned && place.cost>abode.dew)}}">
+            {{place.owned?'免费入住'+place.name:place.cost>abode.dew?'还差 '+(place.cost-abode.dew)+' 滴灵露':place.cost+' 灵露 · 解锁并入住'}}
+          </button>
+        </view>
+      </view>
+      <view class="panel">
+        <view class="between">
+          <view><view class="section">每日签到</view><text class="small muted">累计 {{abode.count}} 天</text></view>
+          <button class="primary sign-in" bindtap="checkin" disabled="{{working || loading || abode.checked}}">{{abode.checked?'今日已签':'签到  +1 灵露'}}</button>
+        </view>
+        <view class="week">
+          <view wx:for="{{abode.week}}" wx:key="day" class="day {{item.signed?'signed':''}}">
+            <view class="day-stamp">{{item.signed?'✓':'·'}}</view>
+            <text>{{item.label}}</text>
+          </view>
+        </view>
+        <view class="small muted">每天可领 1 滴灵露，漏签不扣。灵露只用于解锁洞府。</view>
+        <view wx:if="{{canRestore}}" class="small restore-hint">换机请先到「设备」恢复档案，签到后将无法导入旧档。</view>
+      </view>
+      <view class="panel">
+        <view class="between">
+          <text class="section">修炼成就</text>
+          <text class="small reward">{{abode.readyCount?abode.readyCount+' 项可领取':'每项限领一次'}}</text>
+        </view>
+        <view wx:for="{{abode.achievements}}" wx:key="id" class="between line">
+          <view class="flex">
+            <view>{{item.name}}</view>
+            <view class="small muted">{{item.hint}} · {{item.progress}} / {{item.goal}}</view>
+          </view>
+          <button wx:if="{{item.met && !item.claimed}}" class="primary claim" bindtap="claim" data-id="{{item.id}}" disabled="{{working || loading}}">领取 +{{item.reward}}</button>
+          <view wx:else class="small {{item.claimed?'reward':'muted'}}">{{item.claimed?'已领取':'奖励 '+item.reward+' 灵露'}}</view>
+        </view>
+      </view>
+    </view>
     <view wx:if="{{tab==='tasks'}}">
       <view class="panel"><view class="between"><text class="section">修炼任务</text><picker mode="date" value="{{date}}" bindchange="setDate"><text class="phase">{{date}} ▾</text></picker></view>
         <view wx:if="{{!rows.length}}" class="muted empty">这一天还没有计划。</view>
@@ -101,6 +158,6 @@
         </block>
       </view>
     </view>
-    <view class="nav"><view wx:for="{{tabs}}" wx:key="*this" data-tab="{{item}}" bindtap="changeTab" class="nav-item {{tab===item?'selected':''}}">{{item==='fish'?'灵鱼':item==='tasks'?'修炼':item==='history'?'历练':'设备'}}</view></view>
+    <view class="nav"><view wx:for="{{tabs}}" wx:key="*this" data-tab="{{item}}" bindtap="changeTab" class="nav-item {{tab===item?'selected':''}}">{{item==='fish'?'灵鱼':item==='tasks'?'修炼':item==='abode'?'洞府':item==='history'?'历练':'设备'}}</view></view>
   </block>
 </view>

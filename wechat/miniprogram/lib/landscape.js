@@ -144,8 +144,8 @@ function pine(g,x,y,h){
   }
 }
 
-function foothills(g){
-  g.fillStyle='#0c2434';
+function foothills(g,color='#0c2434'){
+  g.fillStyle=color;
   g.beginPath();
   g.moveTo(0,238);
   g.bezierCurveTo(116,233,92,254,160,261);
@@ -164,8 +164,8 @@ function foothills(g){
   g.fill();
 }
 
-function lake(g,time){
-  g.fillStyle=wash(g,280,400,'#194657','#041328');
+function lake(g,time,top='#194657',bottom='#041328',glint='rgba(250,216,145,.36)'){
+  g.fillStyle=wash(g,280,400,top,bottom);
   g.fillRect(0,280,720,120);
   g.beginPath();
   g.moveTo(0,280);
@@ -200,7 +200,7 @@ function lake(g,time){
     g.moveTo(x-w,280+y);
     g.quadraticCurveTo(x,281+y+y*.025,x+w,280+y);
   }
-  g.fillStyle='rgba(250,216,145,.36)';
+  g.fillStyle=glint;
   g.fill();
 }
 
@@ -237,8 +237,8 @@ function lotus(g,x,y,scale){
   g.restore();
 }
 
-function shore(g){
-  g.fillStyle='#041423';
+function shore(g,color='#041423'){
+  g.fillStyle=color;
   g.beginPath();
   g.moveTo(0,346);
   g.bezierCurveTo(47,361,123,381,230,400);
@@ -259,9 +259,213 @@ function shore(g){
   g.fill();
 }
 
-function drawLandscape(ctx,time){
+const spring={
+  sky:['#75b6be','#fff6cd'],far:['#c6cfa9','#ffe7cb'],mid:['#79aa94','#c0ddd0'],
+  near:['#31726d','#68a090'],trees:'#285553',water:['#9ed4bf','#256869','#fff2cf'],
+  bank:'#173e44',mist:'rgba(255,249,217,.6)'
+};
+const autumn={
+  sky:['#db5948','#ffd581'],far:['#ed9a5c','#ffc578'],mid:['#b85e44','#f09b5b'],
+  near:['#7d3d37','#ae5849'],trees:'#58283a',water:['#f49b5d','#63253b','#ffe293'],
+  bank:'#331b2a',mist:'rgba(255,207,126,.55)'
+};
+const winter={
+  sky:['#0d1741','#669fc7'],far:['#92bce4','#c2dcf4'],mid:['#527cb3','#9ab9dd'],
+  near:['#284979','#446892'],trees:'#172f54',water:['#6495c3','#0b1f40','#c1edff'],
+  bank:'#0b1a39',mist:'rgba(206,235,255,.35)'
+};
+
+function sun(g,fall){
+  const radius=fall?57:33;
+  const halo=g.createRadialGradient(526,87,radius,526,87,169);
+  halo.addColorStop(0,'rgba(255,236,172,.88)');
+  halo.addColorStop(1,'rgba(255,215,156,0)');
+  g.fillStyle=halo;
+  g.fillRect(356,0,340,256);
+  g.beginPath();
+  g.arc(526,87,radius,0,2*Math.PI);
+  g.fillStyle=wash(g,32,143,'#fffde8',fall?'#ffca67':'#ffdfba');
+  g.fill();
+}
+
+// 花瓣与枫叶用局部坐标描绘，枝头和飘落的叶片共用轮廓。
+function bloom(g,fall){
+  g.beginPath();
+  if(fall){
+    path(g,[-1,11,-1,4,-9,5,-6,1,-14,-5,-5,-4,-9,-12,-2,-7,0,-18,
+      3,-6,10,-12,7,-4,15,-5,7,1,10,5,1,4,1,11]);
+  }else{
+    for(let i=0;i<5;i++){
+      g.moveTo(0,0);
+      g.bezierCurveTo(-10,-3,-7,-16,0,-12);
+      g.bezierCurveTo(6,-16,10,-4,0,0);
+      g.rotate(Math.PI*2/5);
+    }
+  }
+  g.fill();
+  g.fillStyle=fall?'#ffbb5c':'#d86273';
+  if(fall)g.fillRect(-.55,-10,1.1,15);
+  else{
+    g.beginPath();g.arc(0,0,3,0,2*Math.PI);g.fill();
+    g.fillStyle='#ffefad';g.fillRect(-1.5,-2,2,2);
+  }
+}
+
+function branch(g,fall){
+  const colors=fall?['#a42f23','#cf3825','#f46827','#ff9c38']:['#ff93a1','#ffd8cc','#fff3e5','#ffb7b9'];
+  g.save();
+  if(fall){g.translate(720,0);g.scale(-1,1);}
+  g.fillStyle=fall?'#421c26':'#613741';
+  g.beginPath();
+  path(g,[0,38,36,50,89,42,112,48,145,27,178,16,144,33,119,51,158,58,
+    198,48,162,62,208,80,243,79,210,84,174,72,148,65,108,59,91,54,
+    69,56,96,83,142,94,165,115,139,98,96,89,81,114,57,125,76,111,91,86,
+    52,60,27,69,0,65]);
+  path(g,[0,108,37,88,61,88,99,61,67,93,32,96,0,124]);
+  g.fill();
+  const clusters=[[15,47],[41,87],[79,47],[119,32],[158,22],[168,56],[218,76],
+    [146,99],[70,119],[12,126]];
+  clusters.forEach(([x,y],i)=>{
+    for(let j=0;j<5;j++){
+      const a=i*13+j*2.4,r=j*5,s=(fall ? .64 : .85)+.4*Math.sin(i*7+j*11);
+      g.save();g.translate(x+r*Math.cos(a),y+r*Math.sin(a));g.rotate(a);
+      g.scale(s,s);g.fillStyle=colors[(i+j)%4];bloom(g,fall);g.restore();
+    }
+  });
+  g.restore();
+}
+
+function drift(g,time,home){
+  for(let i=0;i<(home===3?92:25);i++){
+    const speed=13+(i*17)%28;
+    const y=(i*139+time*speed)%444-22;
+    const x=((i*311+time*(home===2?-7:9)+Math.sin(time+i)*19)%780+780)%780-30;
+    if(home===3){
+      // 同一层的雪花共用路径。
+      if(i===0||i===60)g.beginPath();
+      const r=.7+(i%5)*.42;
+      g.moveTo(x+r,y);g.arc(x,y,r,0,Math.PI*2);
+      if(i===59||i===91){
+        g.fillStyle=i===59?'rgba(228,247,255,.55)':'#f6fbff';
+        g.fill();
+      }
+      continue;
+    }
+    g.save();g.translate(x,y);
+    g.rotate(i+time*1.4);
+    g.scale(.36+.32*Math.cos(i+time*2),.35+.1*(i%4));
+    if(home===2){
+      g.fillStyle=i%2?'#f0541e':'#ffa034';bloom(g,true);
+    }else{
+      g.fillStyle=i%2?'#ffa7b8':'#ffded8';
+      g.beginPath();g.moveTo(-8,0);
+      g.bezierCurveTo(-3,-9,12,-3,11,0);g.bezierCurveTo(8,4,-1,10,-8,0);g.fill();
+    }
+    g.restore();
+  }
+}
+
+function ferry(g,time){
+  g.save();
+  g.translate(132+Math.sin(time*.3)*12,328+Math.cos(time*2)*1.6);
+  g.fillStyle='rgba(58,17,38,.38)';
+  for(let i=0;i<6;i++)g.fillRect(-50+Math.sin(i+time)*7+i*6,10+i*4,95-i*11,3-i*.3);
+  g.fillStyle='#3d2132';
+  g.beginPath();
+  g.moveTo(-65,-8);g.quadraticCurveTo(-15,2,67,-7);g.lineTo(48,9);g.lineTo(-50,9);g.closePath();
+  g.moveTo(-33,-3);g.quadraticCurveTo(-29,-36,-18,-34);g.lineTo(14,-34);
+  g.quadraticCurveTo(28,-35,31,-3);g.closePath();g.fill();
+  g.fillStyle='#f6a059';
+  for(let i=0;i<4;i++)g.fillRect(-20+i*9,-22,6,12);
+  g.fillStyle='#522439';g.fillRect(43,-37,2,34);g.fillRect(43,-37,15,2);
+  g.fillStyle='#ffe692';g.fillRect(50,-32,7,11);
+  g.restore();
+}
+
+const summits=ridge([0,215,151,131,213,118,271,62,284,71,323,19,361,58,371,52,
+  431,125,486,149,578,176,720,214],23);
+function snowyPeaks(g){
+  paintRange(g,summits,'#6698c8','#cadff3');
+  g.fillStyle='#e2f2ff';
+  g.beginPath();
+  path(g,[217,115,271,62,284,71,323,19,361,58,371,52,431,125,371,89,361,108,317,75,288,108,279,86]);
+  path(g,[568,103,600,91,625,86,651,44,671,36,694,71,720,49,720,73,686,98,668,68,647,88,639,79,624,107]);
+  g.fill();
+  g.fillStyle='#81aada';
+  g.beginPath();
+  path(g,[323,19,361,58,371,52,431,125,388,103,397,127,356,87,360,109,335,66,337,83,322,57,313,72]);
+  path(g,[671,36,694,71,687,97,676,63,669,74]);
+  g.fill();
+}
+
+function snowyPines(g){
+  for(let i=0;i<5;i++){
+    const x=607+i*25,y=399-i*5,h=[54,89,70,132,82][i];
+    g.fillStyle='#102742';
+    g.beginPath();pine(g,x,y,h);g.fill();
+    g.fillStyle='#749dbe';
+    g.beginPath();
+    for(let n=0;n<3;n++){
+      const top=y-h*(1-.22*n),w=h*(.14+.06*n);
+      g.moveTo(x-w,top+h*.35);g.lineTo(x,top);
+      g.lineTo(x+w,top+h*.35);g.lineTo(x,top+h*.18);g.closePath();
+    }
+    g.fill();
+  }
+}
+
+function geese(g,time){
+  g.strokeStyle='#713332';
+  g.lineWidth=2;
+  g.beginPath();
+  for(let i=-2;i<=2;i++){
+    const x=201-Math.abs(i)*35+Math.sin(time*.3)*11;
+    const y=63+i*13+Math.cos(i+time*.8)*4;
+    const tip=y+Math.sin(3*time+i)*5;
+    g.moveTo(x-11,tip);g.quadraticCurveTo(x-5,y-5,x,y);
+    g.quadraticCurveTo(x+5,y-6,x+11,tip);
+  }
+  g.stroke();
+}
+
+function season(g,time,home){
+  const colors=home===1?spring:home===2?autumn:winter;
+  g.fillStyle=wash(g,0,200,...colors.sky);
+  g.fillRect(0,0,720,400);
+  if(home===3){
+    g.fillStyle='#ffebc4';
+    for(let i=0;i<45;i++)g.fillRect((i*257)%720,(i*181)%120,1.8,1.8);
+    moon(g);
+  }else sun(g,home===2);
+  mist(g,343,74,199,12,colors.mist);
+  mist(g,485,105,232,14,colors.mist);
+  paintRange(g,distant,...colors.far);
+  if(home===3)snowyPeaks(g);
+  mist(g,23,103,247,12,colors.mist);
+  mist(g,281,127,227,9,colors.mist);
+  paintRange(g,middle,...colors.mid);
+  mist(g,31,166,241,18,colors.mist);
+  mist(g,472,191,271,12,colors.mist);
+  paintRange(g,near,...colors.near);
+  if(home===3)tower(g);
+  foothills(g,colors.trees);
+  lake(g,time,...colors.water);
+  if(home===2){ferry(g,time);geese(g,time);}
+  if(home===3)snowyPines(g);
+  if(home!==3)branch(g,home===2);
+  shore(g,colors.bank);
+  drift(g,time,home);
+}
+
+function drawLandscape(ctx,time,home=0){
   const g=ctx;
   g.save();
+  if(home===1||home===2||home===3){
+    season(g,time,home);
+    g.beginPath();
+    g.restore();
+    return;
+  }
   g.fillStyle=wash(g,0,208,'#07182e','#29616d');
   g.fillRect(0,0,720,400);
   moon(g);

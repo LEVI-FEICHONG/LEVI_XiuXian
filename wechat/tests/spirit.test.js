@@ -6,7 +6,7 @@ const Module = require('node:module');
 const original = {id:'fish-a', realm:0, practice:1, tier:0, phase:'progress', preview:false, burstId:0};
 
 function mount(t, initial=original) {
-  const renders = [], pending = [], frames = new Map();
+  const renders = [], pending = [], taps = [], frames = new Map();
   let definition, now=0, id=0, updates=0, broken=false;
   t.mock.method(Date, 'now', () => now);
   global.wx = {getWindowInfo:() => ({pixelRatio:3})};
@@ -15,9 +15,9 @@ function mount(t, initial=original) {
   const load = Module._load;
   const art = {
     ...require('../miniprogram/lib/art'),
-    drawScene(ctx, scene, time, burst) {
+    drawScene(ctx, scene, time, burst, touch) {
       if (broken) throw Error('unavailable');
-      renders.push({scene, time, burst, scale:ctx.transform});
+      renders.push({scene, time, burst, touch, scale:ctx.transform});
     }
   };
   Module._load = function(name, ...args) {
@@ -40,12 +40,19 @@ function mount(t, initial=original) {
     ...definition.methods,
     data:{...definition.data, scene:initial},
     createSelectorQuery() {
-      return {select() {return this;}, fields() {return this;}, exec(fn) {pending.push(fn);}};
+      let queue=pending;
+      return {
+        select() {return this;}, fields() {return this;},
+        boundingClientRect() {queue=taps;return this;},
+        selectViewport() {return this;}, scrollOffset() {return this;},
+        exec(fn) {queue.push(fn);}
+      };
     },
     setData(changes) { updates++; Object.assign(this.data,changes); }
   };
   const api = {
-    node, renders, frames, pending,
+    node, renders, frames, pending, taps,
+    tap(e) {host.tapWater(e);},
     get unavailable() { return host.data.unavailable; },
     get updates() { return updates; },
     failDraw() { broken=true; },
@@ -169,4 +176,66 @@ test('a late profile starts one loop and keeps its previous form when the input 
   assert.equal(c.renders.at(-1).burst,0.1);
   c.change(null);
   assert.equal(c.frames.size,0);
+});
+
+test('tapping uses logical canvas coordinates at any pixel ratio and expires without page writes', t => {
+  const c=mount(t);
+  c.connect(540,300);
+  const writes=c.updates;
+  c.tap({changedTouches:[{x:135,y:225}]});
+  c.advance(100);
+  assert.deepEqual(c.renders.at(-1).touch,{x:180,y:300,age:0.1});
+  assert.equal(c.taps.length,0);
+  c.advance(2300);
+  assert.equal(c.renders.at(-1).touch,null);
+  assert.equal(c.updates,writes);
+  assert.equal(c.frames.size,1);
+});
+
+test('viewport and page tap fallbacks follow scrolling and ignore stale or off-stage taps', t => {
+  const c=mount(t);
+  c.connect();
+  const rect={left:20,top:-50,width:360,height:200};
+  c.tap({detail:{x:280,y:400}});
+  c.tap({changedTouches:[{clientX:120,clientY:30}]});
+  c.taps.pop()([rect]);
+  c.taps.pop()([rect,{scrollLeft:0,scrollTop:300}]);
+  c.advance(100);
+  assert.deepEqual(c.renders.at(-1).touch,{x:200,y:160,age:.1});
+  c.tap({detail:{x:280,y:400}});
+  c.taps.pop()([rect,{scrollLeft:0,scrollTop:300}]);
+  c.tap({changedTouches:[{x:-1,y:120}]});
+  c.advance(100);
+  assert.deepEqual(c.renders.at(-1).touch,{x:520,y:300,age:.1});
+  c.tap({detail:{x:280,y:400}});
+  c.event('hide');
+  c.event('show');
+  c.connect();
+  c.taps.pop()([rect,{scrollLeft:0,scrollTop:300}]);
+  c.advance(100);
+  assert.equal(c.renders.at(-1).touch,null);
+});
+
+test('previews, a new home or profile, and a breakthrough cancel interactions', t => {
+  const c=mount(t);
+  const tap=()=>c.tap({changedTouches:[{x:14,y:52}]});
+  c.connect();
+  for(const scene of [{...original,home:3},{...original,id:'fish-b'},{...original,preview:true}]){
+    tap();
+    c.advance(100);
+    assert.ok(c.renders.at(-1).touch);
+    c.change(scene);
+    c.advance(100);
+    assert.equal(c.renders.at(-1).touch,null);
+  }
+  tap();
+  c.advance(100);
+  assert.equal(c.renders.at(-1).touch,null);
+  c.change(original);
+  tap();
+  c.change({...original,realm:1,burstId:1});
+  tap();
+  c.advance(100);
+  assert.ok(c.renders.at(-1).burst>=0);
+  assert.equal(c.renders.at(-1).touch,null);
 });

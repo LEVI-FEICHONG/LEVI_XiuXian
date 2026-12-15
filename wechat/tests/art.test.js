@@ -5,7 +5,7 @@ const {createHash} = require('node:crypto');
 const {drawScene} = require('../miniprogram/lib/art');
 
 // Exercise the real drawing code without a native canvas dependency in CI.
-function frame(realm, practice=1, tier=0, time=1, burst=-1) {
+function frame(realm, practice=1, tier=0, time=1, burst=-1, touch=null, preview=false) {
   const hash=createHash('sha256');
   let depth=0;
   const record=(key,...args)=>{
@@ -24,7 +24,7 @@ function frame(realm, practice=1, tier=0, time=1, burst=-1) {
     },
     set(target,key,value){record(key,value);target[key]=value;return true;}
   });
-  drawScene(ctx,Object.freeze({realm,practice,tier,phase:realm===7?'max':'progress'}),time,burst);
+  drawScene(ctx,Object.freeze({realm,practice,tier,phase:realm===7?'max':'progress',preview}),time,burst,touch);
   assert.equal(depth,0);
   return hash.digest('hex');
 }
@@ -40,4 +40,17 @@ test('both koi and dragons react to all five practices, mastery, motion and brea
     assert.notEqual(frame(r),frame(r,1,0,1.5));
     assert.notEqual(frame(r),frame(r,1,0,1,0.4));
   }
+});
+
+test('each form reacts to the tap position and settles back into the original swim',()=>{
+  for(let r=0;r<8;r++){
+    const still=frame(r);
+    const react=(age,x=20,y=15)=>frame(r,1,0,1,-1,Object.freeze({age,x,y}));
+    assert.notEqual(react(.45),react(.45,715,380));
+    assert.notEqual(react(1.65),still);
+    assert.equal(react(2.5),still);
+  }
+  const tap={x:90,y:200,age:.35};
+  assert.equal(frame(0,1,0,1,-1,tap,true),frame(0));
+  assert.equal(frame(7,1,0,1,.6,tap),frame(7,1,0,1,.6));
 });

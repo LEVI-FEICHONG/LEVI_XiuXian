@@ -333,3 +333,134 @@ test('only a committed breakthrough triggers the live animation and practice cha
   assert.equal(page.data.scene.burstId,1);
   assert.equal((await S.load()).rev,state.rev+2);
 });
+
+test('home previews stay local, purchases need confirmation, and switching tabs restores the live scene',async t=>{
+  const page=await openPage(t);
+  const initial=await S.load();
+  page.changeTab(tap({tab:'abode'}));
+  page.previewHome(tap({id:1}));
+  assert.equal(page.data.scene.home,1);
+  assert.equal(page.data.scene.preview,true);
+  assert.equal(page.data.abode.home,0);
+  wx.showModal=()=>assert.fail('cannot buy without dew');
+  await page.useHome();
+  assert.deepEqual(await S.load(),initial);
+  assert.equal(page.data.syncText,'尚未同步');
+  await page.checkin();
+  const signed=await S.load();
+  assert.equal(page.data.abode.dew,1);
+  assert.equal(page.data.place.id,1);
+  wx.showModal=options=>options.success({confirm:false});
+  await page.useHome();
+  assert.deepEqual(await S.load(),signed);
+  wx.showModal=options=>options.success({confirm:true});
+  await page.useHome();
+  assert.equal(page.data.abode.dew,0);
+  assert.equal(page.data.scene.preview,false);
+  assert.equal(page.data.abode.home,1);
+  assert.deepEqual((await S.load()).abode.owned,[1]);
+  page.previewHome(tap({id:3}));
+  page.changeTab(tap({tab:'fish'}));
+  assert.equal(page.data.scene.home,1);
+  assert.equal(page.data.scene.preview,false);
+  page.inspectRealm(tap({realm:7}));
+  assert.equal(page.data.scene.home,1);
+  assert.equal(page.data.scene.preview,true);
+  page.changeTab(tap({tab:'abode'}));
+  page.previewHome(tap({id:0}));
+  wx.showModal=()=>assert.fail('free switch should not prompt');
+  await page.useHome();
+  assert.equal(page.data.abode.home,0);
+  assert.equal((await S.load()).rev,initial.rev+3);
+});
+
+test('check-in and claim results survive reload, reset at profile midnight and never double award',async t=>{
+  const page=await openPage(t);
+  page.changeTab(tap({tab:'abode'}));
+  assert.equal(page.data.abode.readyCount,0);
+  await page.complete(tap({id:'t1',date:page.data.today}));
+  assert.equal(page.data.abode.readyCount,1);
+  await Promise.all([page.checkin(),page.checkin()]);
+  await page.checkin();
+  await page.claim(tap({id:'first'}));
+  await page.claim(tap({id:'first'}));
+  await page.load();
+  assert.equal(page.data.abode.readyCount,0);
+  assert.equal(page.data.abode.dew,2);
+  assert.equal(page.data.abode.week.length,7);
+  assert.equal(page.data.abode.week[6].signed,true);
+  assert.equal(page.data.abode.checked,true);
+  t.mock.timers.tick(500);
+  assert.equal(page.data.abode.checked,false);
+  assert.equal(page.data.abode.week[5].signed,true);
+  await page.checkin();
+  assert.equal(page.data.abode.dew,3);
+  assert.equal(page.data.summary.xp,1);
+  assert.equal((await S.load()).rev,5);
+});
+
+test('a failed check-in preserves an empty profile and a delayed purchase cannot spend on a different preview',async t=>{
+  const page=await openPage(t,emptyProfile());
+  page.changeTab(tap({tab:'abode'}));
+  const write=wx.setStorageSync;
+  wx.setStorageSync=()=>{throw Error('quota')};
+  await page.checkin();
+  assert.equal(page.data.abode.checked,false);
+  assert.equal(page.data.abode.dew,0);
+  assert.equal(page.data.canRestore,true);
+  wx.setStorageSync=write;
+  await page.checkin();
+  assert.equal(page.data.canRestore,false);
+  page.previewHome(tap({id:1}));
+  let confirm;
+  wx.showModal=options=>{confirm=options.success};
+  const pending=page.useHome();
+  page.changeTab(tap({tab:'tasks'}));
+  confirm({confirm:true});
+  await pending;
+  assert.equal(page.data.abode.dew,1);
+  assert.equal((await S.load()).rev,1);
+});
+
+test('a corrupted local abode is rejected without resetting the saved profile',async t=>{
+  const page=await openPage(t,emptyProfile());
+  const original={...emptyProfile(),rev:1,abode:{days:[10],home:3,owned:[],claimed:[]}};
+  wx.setStorageSync('levi.cultivation.v03.local',original);
+  await page.load();
+  assert.match(page.data.error,/洞府/);
+  assert.deepEqual(wx.getStorageSync('levi.cultivation.v03.local'),original);
+});
+
+test('cloud check-in follows the server midnight even when the phone is ahead',async t=>{
+  const config=require('../miniprogram/config');
+  const source=require.resolve('../miniprogram/lib/store');
+  const original=require.cache[source],env=config.cloudEnv;
+  try{
+    config.cloudEnv='test-env';
+    delete require.cache[source];
+    let cloudState=E.init('1234567890abcdef',480,sunday-2000);
+    const page=await openPage(t);
+    wx.cloud={async callFunction({data}){
+      const serverTime=Date.now()-2000;
+      if(data.op==='get')return {result:{ok:true,state:cloudState,serverTime}};
+      const r=E.transition(cloudState,data.action,serverTime);
+      cloudState=r.state;
+      return {result:{ok:true,...r,serverTime}};
+    }};
+    t.mock.timers.tick(2000);
+    await page.load();
+    page.changeTab(tap({tab:'abode'}));
+    assert.equal(page.data.today,'2026-12-13');
+    await page.checkin();
+    assert.equal(page.data.abode.checked,true);
+    assert.equal(page.data.abode.week[6].signed,true);
+    t.mock.timers.tick(500);
+    assert.equal(page.data.today,'2026-12-14');
+    assert.equal(page.data.abode.checked,false);
+    await page.checkin();
+    assert.equal(page.data.abode.dew,2);
+  }finally{
+    config.cloudEnv=env;
+    require.cache[source]=original;
+  }
+});

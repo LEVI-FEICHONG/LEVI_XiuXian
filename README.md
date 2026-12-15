@@ -1,6 +1,22 @@
 # LEVI · 灵境 — 微信小程序 + BLE 联网养成原型
 
-本分支基于 `codex/xiuxian-daily-tasks-and-recovery` 的 `9db4610`，新增小程序和 ESP32 的八境进化动画。修为规则、档案格式和 BLE 协议保持不变。之前的手机与设备实测进度见 [联调记录](docs/codex-verification-results.md)。本版动画仍待微信真机和实体屏验证。
+本分支基于 `codex/xiuxian-spirit-evolution` 的 `5d1065d`。小程序新增洞府、每日签到、成就和投珠互动。修为规则、BLE 协议和 ESP32 固件沿用上一版。之前的手机与设备实测进度见 [联调记录](docs/codex-verification-results.md)。本版动画和触控仍待微信真机验证。
+
+## 洞府和灵露
+
+打开「洞府」，点「签到」领取第一滴灵露。选择「桃花溪」先看效果，再点「解锁并入住」确认。返回「灵鱼」即可看到新背景。在当前洞府或灵鱼主页轻点水面，灵鱼会追逐光珠。投珠不限次数，预览和突破动画期间暂停响应。
+
+| 洞府 | 首次解锁 | 景色 |
+| --- | ---: | --- |
+| 月影潭 | 免费 | 月色、古塔与水面倒影 |
+| 桃花溪 | 1 滴 | 晨光和落花 |
+| 枫林渡 | 4 滴 | 夕阳、枫叶和小舟 |
+| 凝雪峰 | 8 滴 | 雪山、松林和飘雪 |
+
+- 每个档案自然日可签一次，每次得 1 滴灵露。展示最近七天和累计签到天数，漏签不扣。档案时区沿用建档设置。云端模式以服务器时间结算，页面用最近一次响应校准日期。
+- 在「洞府 → 修炼成就」手动领取。首次按时完成任务、累计 3 个按时完成任务的日期、首次按时完成重大事件、五种功法均获得过修为、首次突破至灵鱼、累计签到 7 天，依次奖励 1、2、1、3、3、2 滴灵露。每项限领一次，旧档已有进度也计入。
+- 灵露只用于更换外观，已解锁的洞府可免费切换。签到、领取和入住不增加修为、熟练度或挑战进度。投珠和预览不写档。保存操作会增加档案版本，已认证的设备沿用原同步流程，20 字节快照不包含洞府或灵露。实体屏继续显示原有像素动画。
+- 首次签到或领取时才添加可选的 `abode` 记录，旧档无需手动转换。新版备份请用本版或兼容的更新版本恢复。换机时请在新手机签到之前恢复旧档。使用云端模式时，请先更新 `wechat/cloudfunctions/cultivation/` 整个云函数，再更新客户端。
 
 ## 查看八境进化
 
@@ -50,7 +66,7 @@
 ```sh
 node wechat/tests/engine.test.js
 node wechat/tests/wire.test.js
-node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js wechat/tests/spirit.test.js wechat/tests/art.test.js
+node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js wechat/tests/spirit.test.js wechat/tests/art.test.js wechat/tests/abode.test.js wechat/tests/landscape.test.js
 python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
 python -m unittest discover -s prototypes -p 'test_*.py' -v
 ```

@@ -1,6 +1,7 @@
 'use strict';
 const {drawLandscape}=require('./landscape');
 const W=720,H=400,TAU=Math.PI*2;
+const TOUCH_SECONDS=2.2;
 const {sin,cos}=Math;
 const IVORY='#fff6da',GOLD='#ffcf78',INK='#082230';
 // 从暗鳍到鳞片高光，顺序与引擎的五种功法一致。
@@ -88,13 +89,18 @@ function scaleField(g,from,to,top,bottom,size,edge,light){
   }
   g.restore();
 }
-function koi(g,r,c,t){
-  const beat=sin(t*3.5),sway=sin(t*3.5-.85);
+// 珠光追随实际吻部，依次应用头部姿态和整条鱼的变换。
+function project(x,y,dx,dy,angle,scale){
+  return {x:x+scale*(dx*cos(angle)-dy*sin(angle)),y:y+scale*(dx*sin(angle)+dy*cos(angle))};
+}
+function koi(g,r,c,t,chase){
+  const phase=t*3.5+chase*2.2,beat=sin(phase),sway=sin(phase-.85);
   const long=r>0,high=r>=2,gilded=r===4;
   const trim=gilded?GOLD:c[3],width=[.82,.91,.94,.98,1][r];
   const tail=long?90:152,drift=beat*(long?23:14);
-  g.save();g.translate(360,198);g.rotate(-.04+.036*sin(t*1.5));g.scale(width,width);
-  g.translate(long?-331:-362,-195);
+  const angle=-.04+.036*sin(t*1.5),center=long?331:362;
+  g.save();g.translate(360,198);g.rotate(angle);g.scale(width,width);
+  g.translate(-center,-195);
   // 尾鳍的远端比根部滞后一拍，左右尾叶有不同的摆幅。
   if(r===3){
     for(let i=-2;i<=2;i++){
@@ -169,6 +175,7 @@ function koi(g,r,c,t){
   }
   if(r>=3)pearl(g,416,184,13+1.8*sin(t*2.1),gilded?c[2]:'#ff8248');
   g.restore();
+  if(chase)return project(360,198,562-center,-4,angle,width);
 }
 
 function claw(g,node,c,front,t){
@@ -228,13 +235,13 @@ function dragonHead(g,r,c,t){
     pearl(g,106,63+air*7,10,c[2]);
   }
 }
-function dragon(g,r,c,t){
+function dragon(g,r,c,t,chase){
   const king=r===7, crest=r>=6;
   const points=[],n=54;
   for(let i=0;i<=n;i++){
     const u=i/n;
     const x=112+422*u;
-    const y=221-u*48+(crest?61:39)*sin(u*TAU*1.33-1.45*t+.35)*sin(.35+u*2.74);
+    const y=221-u*48+(crest?61:39)*sin(u*TAU*1.33-1.45*t+.35-chase*.9)*sin(.35+u*2.74);
     points.push({x,y,r:(6+Math.pow(u,.65)*24)*(king?1:crest ? .9 : .78)});
   }
   for(let i=0;i<=n;i++){
@@ -285,17 +292,59 @@ function dragon(g,r,c,t){
       path(g,[[p.x-42,y-26],[p.x-14,y-3],[p.x-24,y-3],[p.x+18,y+14]],null,c[3],2.5);
     }
   }
-  const head=points[n];
-  g.save();g.translate(head.x,head.y);g.rotate(.06*sin(t*1.45)-.06);
+  const head=points[n],angle=.06*sin(t*1.45)-.06;
+  g.save();g.translate(head.x,head.y);g.rotate(angle);
   dragonHead(g,r,c,t);g.restore();
+  if(chase)return project(head.x,head.y,81,22,angle,1);
 }
-function drawScene(g,scene,time,burst=-1){
+function playWithPearl(g,touch,mouth,c){
+  const {x,y,age}=touch;
+  g.save();
+  g.translate(x,y);g.scale(1,.47);
+  for(let i=0;i<3;i++){
+    const wave=age-.16*i;
+    if(wave<0||wave>1)continue;
+    g.save();
+    g.globalAlpha*=.9*(1-wave);
+    dot(g,0,0,6+105*wave,null,i===1?GOLD:IVORY,3);
+    g.restore();
+  }
+  g.restore();
+  if(age>1.65)return;
+  const rise=Math.min(64,Math.min(y,mouth.y)*.72);
+  for(let i=10;i>=0;i--){
+    const u=(age-.024*i)/1.1;
+    if(u<0||u>1)continue;
+    const v=u*u*(3-2*u);
+    const px=x+(mouth.x-x)*v,py=y+(mouth.y-y)*v-rise*4*v*(1-v);
+    if(!i)pearl(g,px,py,11-5*v,c[2]);
+    else dot(g,px,py,4.5-i*.37,i%2?GOLD:IVORY);
+  }
+  if(age>.95){
+    const p=(age-.95)/.7;
+    g.save();g.globalAlpha*=sin(Math.PI*p);
+    glow(g,mouth.x,mouth.y,56,GOLD,.87);
+    for(let i=0;i<10;i++){
+      const a=i*TAU/10+p*.4,d=10+(i%2?58:39)*p;
+      star(g,mouth.x+cos(a)*d,mouth.y+sin(a)*d,8,i%2?GOLD:IVORY);
+    }
+    g.restore();
+  }
+}
+function drawScene(g,scene,time,burst=-1,touch=null){
   const r=scene.realm,c=inks[scene.practice],tier=scene.tier;
   const energy=burst>=0?Math.max(0,1-Math.abs(burst-.35)/.24):0;
   g.save();
   g.lineJoin='round';g.lineCap='round';
-  drawLandscape(g,time);
-  const x=360+sin(time*.83)*18,y=200+cos(time*1.51)*9;
+  drawLandscape(g,time,scene.home||0);
+  if(scene.preview||burst>=0||!touch||touch.age<0||touch.age>=TOUCH_SECONDS)touch=null;
+  // 兴起、追珠、归位共用缓入缓出曲线。长身的蛟龙保留两侧余量。
+  const chase=touch?Math.pow(sin(Math.PI*touch.age/TOUCH_SECONDS),2):0;
+  const dx=touch?(touch.x-360)/360:0,dy=touch?(touch.y-200)/200:0;
+  const x=360+sin(time*.83)*18+dx*chase*(r===0?74:r<5?39:17);
+  const y=200+cos(time*1.51)*9+dy*chase*(r<5?22:36);
+  const angle=touch?chase*(dy*.1-.055*sin(touch.age*8)):0;
+  const scale=1-.12*energy-.06*chase;
   const power=scene.phase==='ready'||scene.phase==='max';
   glow(g,x,y,210,c[2],power ? .44 : .24);
   for(let i=0;i<30+tier*9;i++){
@@ -309,11 +358,12 @@ function drawScene(g,scene,time,burst=-1){
   g.save();
   g.translate(x,y);
   g.globalAlpha*=1-energy*energy;
-  g.scale(1-.12*energy,1-.12*energy);
+  if(angle)g.rotate(angle);
+  g.scale(scale,scale);
   g.translate(-360,-200);
-  if(r<5)koi(g,r,c,time);
-  else dragon(g,r,c,time);
+  const mouth=r<5?koi(g,r,c,time,chase):dragon(g,r,c,time,chase);
   g.restore();
+  if(touch)playWithPearl(g,touch,mouth?project(x,y,mouth.x-360,mouth.y-200,angle,scale):touch,c);
   for(let i=0;i<tier;i++){
     const a=time*1.6+i*TAU/3;
     const sx=x+246*cos(a),sy=y+103*sin(a)+25*cos(a);
@@ -333,4 +383,4 @@ function drawScene(g,scene,time,burst=-1){
   }
   g.restore();
 }
-module.exports={drawScene,colors,W,H,BURST_MS:2200};
+module.exports={drawScene,colors,W,H,BURST_MS:2200,TOUCH_SECONDS};
