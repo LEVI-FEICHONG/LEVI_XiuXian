@@ -2,7 +2,7 @@
 const assert = require('node:assert/strict');
 const {test} = require('node:test');
 const E = require('../miniprogram/lib/engine');
-const {parseBackup} = require('../miniprogram/lib/backup');
+const {parseBackup, validateAbode} = require('../miniprogram/lib/backup');
 
 const start = Date.parse('2026-01-05T09:00:00+08:00');
 const day = 86400000;
@@ -138,4 +138,81 @@ test('the active challenge must match the XP threshold and post-activation compl
   ]);
   s = done(s, 't1', 8);
   rejectEdits(s, [v => { v.challenge.ready = false; }]);
+});
+
+test('an old save can claim rewards, check in on nonconsecutive days and switch homes', () => {
+  let s = restore(done(add(fresh(), 0), 't1', 0));
+  assert.equal(s.abode, undefined);
+  s = step(s, {type:'claim', id:'first'}, 0);
+  assert.deepEqual(restore(s), s);
+  s = step(s, {type:'checkin'}, 0);
+  s = step(s, {type:'home', id:1}, 0);
+  for (const i of [1, 4, 8]) {
+    s = step(s, {type:'checkin'}, i);
+    s = done(s, 't1', i);
+  }
+  s = step(s, {type:'home', id:2}, 8);
+  s = step(s, {type:'home', id:0}, 8);
+  const loaded = restore(s);
+  assert.deepEqual(loaded, s);
+  assert.equal(E.abode(loaded, loaded.lastTime).dew, 0);
+  assert.equal(E.abode(step(loaded, {type:'home', id:1}, 9), loaded.lastTime + day).dew, 0);
+  rejectEdits(s, [v => { v.rev--; }]);
+});
+
+test('check-ins need distinct, chronological dates and available revisions', () => {
+  let s = add(fresh(), 0);
+  for (const i of [0, 2, 5]) s = step(s, {type:'checkin'}, i);
+  assert.deepEqual(restore(s), s);
+  rejectEdits(s, [
+    v => { v.abode = null; }, v => { delete v.abode.home; }, v => { v.abode.dew = 42; },
+    v => { v.abode.days = {}; }, v => { v.abode.days[0]--; },
+    v => { v.abode.days[1] = v.abode.days[0]; }, v => { v.abode.days.reverse(); },
+    v => { v.abode.days[2]++; }, v => { v.abode.days[1] += 0.5; },
+    v => { v.rev--; }
+  ]);
+});
+
+test('local midnight and later tasks preserve earlier check-ins', () => {
+  const before = Date.parse('2026-01-05T23:59:59.999-03:30');
+  const visit = {type:'checkin'};
+  let s = E.init('0123456789abcdef', -210, before);
+  s = E.transition(s, visit, before).state;
+  s = E.transition(s, visit, before + 1).state;
+  assert.deepEqual(restore(s), s);
+  rejectEdits(s, [v => { v.lastTime--; }]);
+  s = E.transition(s, {type:'create', title:'读书', category:1, kind:'normal',
+    repeat:'daily', start:'2026-01-07', due:1440}, before + day + 1).state;
+  assert.deepEqual(restore(s), s);
+});
+
+test('abode imports verify earned achievements, ownership and the derived balance', () => {
+  const s = step(step(done(add(fresh(), 0), 't1', 0),
+    {type:'claim', id:'first'}, 0), {type:'home', id:1}, 0);
+  assert.deepEqual(restore(s), s);
+  rejectEdits(s, [
+    v => { v.abode.claimed = ['missing']; }, v => { v.abode.claimed = 'first'; },
+    v => { v.abode.claimed.push('first'); v.rev++; },
+    v => { v.abode.owned = [0]; v.abode.home = 0; },
+    v => { v.abode.owned = ['1']; }, v => { v.abode.owned = [2]; v.abode.home = 2; },
+    v => { v.abode.owned = [9]; v.abode.home = 9; },
+    v => { v.abode.owned.push(1); v.rev++; },
+    v => { v.abode.home = 2; }, v => { v.abode.home = '1'; },
+    v => { v.rev--; }
+  ]);
+  const empty = step(fresh(), {type:'checkin'}, 0);
+  rejectEdits(empty, [
+    v => { v.abode.claimed.push('first'); v.rev++; },
+    v => { v.abode.days = []; }
+  ]);
+});
+
+test('local load can validate the same abode receipts without a full log replay', () => {
+  const original = add(fresh(), 0);
+  assert.equal(validateAbode(original), 0);
+  const s = step(step(original, {type:'checkin'}, 0), {type:'home', id:1}, 1);
+  assert.equal(validateAbode(s), 2);
+  assert.throws(() => validateAbode({...s, rev:2}));
+  assert.throws(() => validateAbode({...s, abode:{...s.abode, days:[s.abode.days[0] - 1]}}));
+  assert.throws(() => validateAbode({...s, abode:{...s.abode, dew:1}}));
 });

@@ -40,9 +40,60 @@ function checkChallenge(s, reached, events) {
   check(c.ready === met(rows));
 }
 
+function minimumRevisions(s, active) {
+  const archived = s.tasks.length - active;
+  return s.tasks.length + archived + s.log.length + s.realm + (s.practice ? 1 : 0);
+}
+
+function validateAbode(s, events, minRev) {
+  const a = s.abode;
+  if (a === undefined) return 0;
+  fields(a, {days:[], claimed:[], owned:[], home:0}, false);
+  const {days, claimed, owned, home} = a;
+  check(Array.isArray(days) && Array.isArray(claimed) && Array.isArray(owned));
+  check(days.length + claimed.length > 0);
+  // 正常读档只抽取已有事件的时间和版本。导入时复用已逐条核对的事件。
+  if (!events) {
+    minRev = minimumRevisions(s, s.tasks.filter(t => t.archived === null).length);
+    events = s.tasks.map(t => [Number(t.id.slice(1)), t.createdAt]);
+    for (const row of s.log) events.push([row.seq, row.at]);
+    events.sort((a,b) => a[0] - b[0]);
+  }
+  // 买入时自动入住。当前住处若不是最后买入的，至少还切换过一次。
+  const switched = owned.length && home !== owned[owned.length - 1] ? 1 : 0;
+  const changes = days.length + claimed.length + owned.length + switched;
+  check(int(s.rev, minRev + changes, 0xffffffff));
+
+  // 签到没有单独记录版本号，在任务与完成记录之间按日期找最早可用的版本。
+  const last = E.localDay(s.lastTime, s.offset);
+  let earliest = E.localDay(0, s.offset), seq = 1, index = 0;
+  for (const day of days) {
+    check(int(day, earliest, last));
+    earliest = day + 1;
+    while (index < events.length) {
+      const [n, at] = events[index];
+      const date = E.localDay(at, s.offset);
+      if (n > seq && date >= day) break;
+      check(date <= day);
+      seq = n + 1;
+      index++;
+    }
+    check(seq < s.rev || (seq === s.rev && day === last));
+    seq++;
+  }
+
+  check(new Set(claimed).size === claimed.length && new Set(owned).size === owned.length);
+  check(home === 0 || owned.includes(home));
+  const view = E.abode(s, s.lastTime);
+  check(claimed.every(id => view.achievements.some(item => item.id === id && item.met)));
+  check(owned.every(id => id !== 0 && view.homes.some(item => item.id === id)));
+  check(int(view.dew, 0, 0xffffffff));
+  return changes;
+}
+
 function validate(s) {
   const base = E.init(s.id, s.offset, s.lastTime);
-  fields(s, base, false);
+  fields(s, s.abode === undefined ? base : {...base, abode:s.abode}, false);
   check(s.schema === base.schema && s.ruleset === base.ruleset && int(s.rev, 0, 0xffffffff));
   check(int(s.realm, 0, E.realms.length - 1) && int(s.practice, 0, E.practices.length - 1));
   check(Array.isArray(s.tasks) && Array.isArray(s.log) && s.log.length <= 10000);
@@ -62,8 +113,7 @@ function validate(s) {
     events.push([seq, t.createdAt]);
     previous = seq;
   }
-  const archived = s.tasks.length - active;
-  const minRev = s.tasks.length + archived + s.log.length + s.realm + (s.practice ? 1 : 0);
+  const minRev = minimumRevisions(s, active);
   check(active <= 250 && s.rev >= minRev);
 
   const seen = new Set(), mastery = base.mastery.slice();
@@ -99,6 +149,7 @@ function validate(s) {
   });
   check(xp === s.xp && xp >= E.thresholds[s.realm] && mastery.every((n,i) => n === s.mastery[i]));
   checkChallenge(s, reached, events);
+  validateAbode(s, events, minRev);
 }
 
 function parseBackup(text) {
@@ -112,4 +163,4 @@ function parseBackup(text) {
     throw Error('档案损坏或版本不支持，请检查备份');
   }
 }
-module.exports = {parseBackup};
+module.exports = {parseBackup, validateAbode};

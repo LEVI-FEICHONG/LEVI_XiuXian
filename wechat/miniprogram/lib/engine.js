@@ -54,11 +54,76 @@ function makeEngine(){
     return result;
   }
   function updateChallenge(s){if(s.challenge&&!s.challenge.ready&&metrics(s).met)s.challenge.ready=true;}
+  const residences=[
+    {id:0,name:'月影潭',cost:0},
+    {id:1,name:'桃花溪',cost:1},
+    {id:2,name:'枫林渡',cost:4},
+    {id:3,name:'凝雪峰',cost:8}
+  ];
+  function emptyAbode(){return {days:[],claimed:[],owned:[],home:0};}
+  // 签到、成就和已购洞府都是一次性凭据。灵露余额由凭据计算，不接受客户端传入的金额。
+  function abode(s,now){
+    const a=s.abode||emptyAbode();
+    const days=new Set();
+    let major=0;
+    for(const row of s.log){
+      if(!row.valid)continue;
+      days.add(row.day);
+      if(row.kind==='major')major++;
+    }
+    const achievement=(id,name,hint,value,goal,reward)=>({
+      id,name,hint,goal,reward,progress:Math.min(value,goal),
+      met:value>=goal,claimed:a.claimed.includes(id)
+    });
+    const achievements=[
+      achievement('first','初入仙途','按时完成任务',days.size,1,1),
+      achievement('days','日积月累','按时完成任务的天数',days.size,3,2),
+      achievement('major','迎难而上','按时完成重大事件',major,1,1),
+      achievement('arts','五行兼修','获得过修为的功法',s.mastery.filter(n=>n>0).length,5,3),
+      achievement('realm','鱼跃清波','突破至灵鱼',s.realm,1,3),
+      achievement('visits','常来常往','累计签到天数',a.days.length,7,2)
+    ];
+    const homes=residences.map(h=>({...h,owned:h.id===0||a.owned.includes(h.id)}));
+    let dew=a.days.length;
+    for(const item of achievements)if(item.claimed)dew+=item.reward;
+    for(const h of homes)if(h.owned)dew-=h.cost;
+    return {home:a.home,dew,count:a.days.length,checked:a.days.includes(localDay(now,s.offset)),homes,achievements};
+  }
+  function visit(old,a,now){
+    const view=abode(old,now);
+    const next=copy(old.abode||emptyAbode());
+    const duplicate={state:old,result:{code:'duplicate',reward:0}};
+    let dew=0;
+    if(a.type==='checkin'){
+      if(view.checked)return duplicate;
+      next.days.push(localDay(now,old.offset));
+      dew=1;
+    }else if(a.type==='claim'){
+      const item=view.achievements.find(v=>v.id===a.id);
+      requireOk(item&&item.met,'尚未达成该成就');
+      if(item.claimed)return duplicate;
+      next.claimed.push(item.id);
+      dew=item.reward;
+    }else{
+      const home=view.homes.find(h=>h.id===a.id);
+      requireOk(home,'未知洞府');
+      if(home.id===view.home)return duplicate;
+      if(!home.owned){
+        requireOk(view.dew>=home.cost,'灵露不足');
+        next.owned.push(home.id);
+        dew=-home.cost;
+      }
+      next.home=home.id;
+    }
+    const state={...old,abode:next,rev:old.rev+1,lastTime:now};
+    return {state,result:{code:a.type,reward:0,dew}};
+  }
   function transition(old,a,now){
     requireOk(old&&old.schema===1&&old.ruleset===3,"档案版本不支持");
     requireOk(a&&typeof a.type==="string"&&int(now,0,8640000000000000-86400000),"操作错误");
     requireOk(now>=old.lastTime,"时钟回拨，请校准时间后重试");
     requireOk(old.rev<MAX,"档案版本已达上限");
+    if(['checkin','claim','home'].includes(a.type))return visit(old,a,now);
     const s=copy(old), today=localDay(now,s.offset);
     if(a.type==="complete"){
       const t=s.tasks.find(x=>x.id===a.taskId),d=parseDay(a.date);
@@ -108,6 +173,6 @@ function makeEngine(){
     const count=s.mastery[s.practice];const tier=count>=30?3:count>=15?2:count>=5?1:0;
     return {id:s.id,rev:s.rev,xp:s.xp,realm:s.realm,realmName:realms[s.realm],phase:phase(s),practice:s.practice,tier,next:s.realm===7?null:thresholds[s.realm+1],challenge:s.challenge?{...s.challenge,name:challengeNames[s.challenge.target],hint:challengeHints[s.challenge.target],metrics:metrics(s)}:null};
   }
-  return {init,transition,summary,occurrences,localDay,dateText,parseDay,phase,realms,thresholds,practices,challengeNames,challengeHints};
+  return {init,transition,summary,abode,occurrences,localDay,dateText,parseDay,phase,realms,thresholds,practices,challengeNames,challengeHints};
 }
 module.exports=makeEngine();

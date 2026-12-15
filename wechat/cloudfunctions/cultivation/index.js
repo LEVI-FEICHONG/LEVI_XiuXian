@@ -9,7 +9,7 @@ exports.main=async event=>{
   const id=crypto.createHash('sha256').update(APPID+':'+OPENID).digest('hex').slice(0,32);
   const collection='levi_profiles';
   try {
-    return await db.runTransaction(async tx=>{
+    const response=await db.runTransaction(async tx=>{
       const ref=tx.collection(collection).doc(id);
       const r=await ref.get();
       const doc=Array.isArray(r.data)?r.data[0]:r.data;
@@ -30,5 +30,6 @@ exports.main=async event=>{
       if(next.state!==state)await ref.set({data:{state:next.state}});
       return {ok:true,state:next.state,result:next.result};
     });
+    return {...response,serverTime:Date.now()};
   }catch(e){return {ok:false,message:'云端事务未确认，请刷新档案后再试'};}
 };

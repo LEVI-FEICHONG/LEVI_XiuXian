@@ -58,7 +58,7 @@ test('first read creates one archive and subsequent reads keep it', async t => {
   const initial = await main(get);
   assert.equal(initial.ok, true);
   assert.equal(initial.state.xp, 0);
-  assert.deepEqual(await main(get), initial);
+  assert.deepEqual((await main(get)).state, initial.state);
   assert.equal(docs.size, 1);
 });
 
@@ -67,7 +67,7 @@ test('aborted transaction preserves state and stale revisions return the authori
   const initial = await main(get);
   failNextTransaction();
   assert.equal((await main(action)).ok, false);
-  assert.deepEqual(await main(get), initial);
+  assert.deepEqual((await main(get)).state, initial.state);
   const committed = await main(action);
   assert.equal(committed.state.rev, 1);
   assert.equal(committed.state.practice, 3);
@@ -90,4 +90,28 @@ test('identity comes from the runtime context and isolates both account and app'
   identity({APPID:'app'});
   assert.equal((await main({...get, OPENID:'account-a'})).ok, false);
   assert.equal(docs.size, 3);
+});
+
+test('abode actions use server time and a transaction, even if a client replays a purchase', async t => {
+  const {main, failNextTransaction}=fakeCloud(t);
+  const now=Date.parse('2026-12-15T23:59:59.900+08:00');
+  t.mock.timers.enable({apis:['Date'],now});
+  await main(get);
+  const run=(expectedRev,action)=>main({op:'action',expectedRev,action});
+  const sign={type:'checkin',time:now+86400000,dew:20};
+  const first=await run(0,sign);
+  assert.equal(first.ok,true);
+  assert.equal(first.serverTime,now);
+  assert.equal(first.state.abode.days.length,1);
+  assert.deepEqual((await run(1,sign)).state,first.state);
+  const buy={type:'home',id:1};
+  failNextTransaction();
+  assert.equal((await run(1,buy)).ok,false);
+  assert.deepEqual((await main(get)).state,first.state);
+  const bought=await run(1,buy);
+  assert.deepEqual(bought.state.abode.owned,[1]);
+  assert.equal((await run(1,buy)).ok,false);
+  assert.deepEqual((await run(2,buy)).state,bought.state);
+  t.mock.timers.tick(100);
+  assert.equal((await run(2,sign)).state.abode.days.length,2);
 });
