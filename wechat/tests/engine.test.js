@@ -28,6 +28,32 @@ function runEngineTests(E){
   test("extra XP cannot skip challenges",()=>{let s=fresh();s.xp=600;s.challenge={target:1,after:0,project:"",ready:true};s=call(s,{type:"breakthrough"});assert(s.realm===1&&s.challenge.target===2&&!s.challenge.ready);});
   test("mastery independent of XP",()=>{let s=fresh();s=complete(s,start,"major");assert(s.mastery[1]===1&&s.xp===3);});
   test("archive preserves history",()=>{let [s,id,date]=add(fresh(),start,"normal","daily");s=call(s,{type:"complete",taskId:id,date});s=call(s,{type:"archive",taskId:id},start+day);assert(s.log.length===1&&E.occurrences(s,E.localDay(start,0)+1).length===0);});
+  test("a full plan list frees exactly one slot without losing the original reward",()=>{
+    let [s,id,date]=add(fresh(),start,"normal","daily");
+    const action={type:"complete",taskId:id,date};
+    s=call(s,action);
+    for(let i=1;i<250;i++) [s]=add(s,start);
+    expectError(()=>add(s,start));
+    s=call(s,{type:"archive",taskId:id},start+day);
+    const [next,newId,newDate]=add(s,start+day);
+    expectError(()=>add(next,start+day));
+    assert(new Set(next.tasks.map(t=>t.id)).size===251);
+    assert(E.occurrences(next,E.parseDay(date)).find(x=>x.task.id===id).done.reward===1);
+    const retry=E.transition(next,action,start+day);
+    assert(retry.result.code==="duplicate"&&retry.state===next&&next.xp===1);
+    const earned=call(next,{type:"complete",taskId:newId,date:newDate},start+day);
+    assert(earned.xp===2&&earned.log.length===2);
+  });
+  test("a profile with 250 stopped tasks can create new project milestones",()=>{
+    let s=fresh();
+    for(let i=0;i<250;i++){
+      const [next,id]=add(s,start);
+      s=call(next,{type:"archive",taskId:id});
+    }
+    const [next,id,date]=add(s,start,"normal","once","A");
+    const rows=E.occurrences(next,E.parseDay(date));
+    assert(rows.length===1&&rows[0].task.id===id&&rows[0].task.project==="A");
+  });
   test("input validation and no state mutation",()=>{let s=fresh();expectError(()=>call(s,{type:"create",title:"x",category:5,kind:"normal",repeat:"daily",start:"2026-01-05",due:1440}));assert(s.rev===0&&s.tasks.length===0);});
   test("fixed local date",()=>{assert(E.localDay(Date.parse("2026-01-04T16:00:00Z"),480)===E.parseDay("2026-01-05"));});
   return count;

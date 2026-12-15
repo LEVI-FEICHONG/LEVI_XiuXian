@@ -82,7 +82,7 @@ function makeEngine(){
     }
     s.rev++;s.lastTime=now;
     if(a.type==="create"){
-      requireOk(s.tasks.length<250,"任务已达原型容量上限");
+      requireOk(s.tasks.filter(t=>t.archived===null).length<250,"已有 250 个计划，请先停用不需要的计划");
       const start=parseDay(a.start);
       requireOk(start>=today&&start<=today+366,"开始日期须在未来一年内（含今天）");
       requireOk(["once","daily","weekly"].includes(a.repeat)&&["normal","major"].includes(a.kind)&&int(a.category,0,4)&&int(a.due,1,1440),"任务参数错误");
