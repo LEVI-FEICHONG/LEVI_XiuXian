@@ -1,10 +1,10 @@
-"""BLE display modes using the V0.1 driver and animation."""
+"""BLE display modes using the H02 driver and eight realm sprites."""
 
 import framebuf
 import time
 
 from display_test import WIDTH, framebuffer_color
-from fish_animation_test import run as animate
+from fish_evolution import run as animate
 from fish_ble import FishPeripheral
 from fish_hud_glyphs import GLYPHS, GLYPH_SIZE
 

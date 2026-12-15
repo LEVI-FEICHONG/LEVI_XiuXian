@@ -99,7 +99,7 @@ class PeripheralTests(unittest.TestCase):
             'bluetooth': SimpleNamespace(BLE=lambda: self.ble, UUID=lambda _: bytes(16),
                                          FLAG_READ=2, FLAG_WRITE=8, FLAG_NOTIFY=16),
             'display_test': SimpleNamespace(WIDTH=240, framebuffer_color=lambda value: value),
-            'fish_animation_test': SimpleNamespace(run=simulate_animation),
+            'fish_evolution': SimpleNamespace(run=simulate_animation),
             'framebuf': SimpleNamespace(FrameBuffer=BoundedFrameBuffer, RGB565=1, MONO_HLSB=2),
         }
         import_patch = patch.dict(sys.modules, modules)
