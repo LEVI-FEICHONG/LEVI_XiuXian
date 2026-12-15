@@ -6,9 +6,9 @@ const cloud=!!config.cloudEnv;
 function newId(){let s='';for(let i=0;i<4;i++)s+=Math.floor(Math.random()*65536).toString(16).padStart(4,'0');return s==='0000000000000000'?'0000000000000001':s;}
 function validate(s){
   if(!s||s.schema!==1||s.ruleset!==3||!Array.isArray(s.tasks)||!Array.isArray(s.log)||!Array.isArray(s.mastery)||s.mastery.length!==5||!Number.isSafeInteger(s.rev)||!Number.isSafeInteger(s.xp)||!Number.isSafeInteger(s.realm)||s.realm<0||s.realm>7||typeof s.id!=='string')throw Error('档案损坏或版本不支持，请先备份，未重置');
-  if(s.abode!==undefined){
-    try{require('./backup').validateAbode(s);}
-    catch(e){throw Error('洞府记录异常，请先备份，未重置');}
+  if(s.abode!==undefined||s.encounters!==undefined){
+    try{require('./backup').validateTimeline(s);}
+    catch(e){throw Error('洞府或奇遇记录异常，请先备份，未重置');}
   }
   return s;
 }

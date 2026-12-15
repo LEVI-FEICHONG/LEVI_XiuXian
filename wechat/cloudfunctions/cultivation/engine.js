@@ -54,6 +54,34 @@ function makeEngine(){
     return result;
   }
   function updateChallenge(s){if(s.challenge&&!s.challenge.ready&&metrics(s).met)s.challenge.ready=true;}
+  // 每八个自然日按档案 ID 洗一次牌。故事顺序固定，重开或补看均不会重抽。
+  function encounterIndex(id,day){
+    const key=parseInt(id.slice(0,8),16)^Math.imul(parseInt(id.slice(8),16),0x9e3779b1);
+    function shuffle(block){
+      let seed=(key^Math.imul(block,0x85ebca6b))||1;
+      const deck=[0,1,2,3,4,5,6,7];
+      for(let i=7;i>0;i--){
+        seed^=seed<<13;seed^=seed>>>17;seed^=seed<<5;
+        const j=(seed>>>0)%(i+1);
+        [deck[i],deck[j]]=[deck[j],deck[i]];
+      }
+      return deck;
+    }
+    const block=Math.floor(day/8),slot=day-block*8,deck=shuffle(block);
+    // 若两轮首尾相同，仅互换本轮前两张，不影响下一轮边界。
+    if(slot<2&&deck[0]===shuffle(block-1)[7])return deck[1-slot];
+    return deck[slot];
+  }
+  function encounter(old,a,now){
+    const {day,choice}=a;
+    requireOk(int(day,localDay(0,old.offset),localDay(now,old.offset))&&int(choice,0,1),'奇遇选项无效');
+    const rows=old.encounters||[];
+    if(rows.some(e=>e.day===day))return {state:old,result:{code:'duplicate',reward:0}};
+    requireOk(old.log.some(e=>e.day===day&&e.valid===true),'当天尚未按时完成任务');
+    const seq=old.rev+1;
+    const state={...old,rev:seq,lastTime:now,encounters:rows.concat({day,choice,seq,at:now})};
+    return {state,result:{code:'encounter',reward:0}};
+  }
   const residences=[
     {id:0,name:'月影潭',cost:0},
     {id:1,name:'桃花溪',cost:1},
@@ -123,6 +151,7 @@ function makeEngine(){
     requireOk(a&&typeof a.type==="string"&&int(now,0,8640000000000000-86400000),"操作错误");
     requireOk(now>=old.lastTime,"时钟回拨，请校准时间后重试");
     requireOk(old.rev<MAX,"档案版本已达上限");
+    if(a.type==='encounter')return encounter(old,a,now);
     if(['checkin','claim','home'].includes(a.type))return visit(old,a,now);
     const s=copy(old), today=localDay(now,s.offset);
     if(a.type==="complete"){
@@ -173,6 +202,6 @@ function makeEngine(){
     const count=s.mastery[s.practice];const tier=count>=30?3:count>=15?2:count>=5?1:0;
     return {id:s.id,rev:s.rev,xp:s.xp,realm:s.realm,realmName:realms[s.realm],phase:phase(s),practice:s.practice,tier,next:s.realm===7?null:thresholds[s.realm+1],challenge:s.challenge?{...s.challenge,name:challengeNames[s.challenge.target],hint:challengeHints[s.challenge.target],metrics:metrics(s)}:null};
   }
-  return {init,transition,summary,abode,occurrences,localDay,dateText,parseDay,phase,realms,thresholds,practices,challengeNames,challengeHints};
+  return {init,transition,summary,abode,encounterIndex,occurrences,localDay,dateText,parseDay,phase,realms,thresholds,practices,challengeNames,challengeHints};
 }
 module.exports=makeEngine();

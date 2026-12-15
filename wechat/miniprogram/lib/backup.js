@@ -42,23 +42,56 @@ function checkChallenge(s, reached, events) {
 
 function minimumRevisions(s, active) {
   const archived = s.tasks.length - active;
-  return s.tasks.length + archived + s.log.length + s.realm + (s.practice ? 1 : 0);
+  return s.tasks.length + archived + s.log.length + s.realm + (s.practice ? 1 : 0) +
+    (s.encounters ? s.encounters.length : 0);
 }
 
-function validateAbode(s, events, minRev) {
+function addEncounters(s, events) {
+  if (s.encounters === undefined) return;
+  check(Array.isArray(s.encounters) && s.encounters.length > 0 && s.encounters.length <= s.log.length);
+  // 可补看往日奇遇。按决策版本排序，每天以第一条有效任务作为解锁凭证。
+  const unlocked = new Map();
+  for (const row of s.log) {
+    if (row.valid === true && !unlocked.has(row.day)) unlocked.set(row.day, row);
+  }
+  let previous = 0;
+  for (const e of s.encounters) {
+    fields(e, {day:0, choice:0, seq:0, at:0}, false);
+    const first = unlocked.get(e.day);
+    check(first && int(e.seq, previous + 1, s.rev) && first.seq < e.seq);
+    check(int(e.at, first.at, s.lastTime) && int(e.choice, 0, 1));
+    check(int(e.day, E.localDay(0, s.offset), E.localDay(e.at, s.offset)));
+    unlocked.delete(e.day);
+    events.push([e.seq, e.at]);
+    previous = e.seq;
+  }
+}
+
+// 读档和恢复都要检查奇遇、签到、建档、任务之间的版本及时间顺序。
+function validateTimeline(s, events, active) {
+  if (!events) {
+    active = s.tasks.filter(t => t.archived === null).length;
+    events = s.tasks.map(t => [Number(t.id.slice(1)), t.createdAt]);
+    for (const row of s.log) events.push([row.seq, row.at]);
+  }
+  addEncounters(s, events);
+  const minRev = minimumRevisions(s, active);
+  check(active <= 250 && int(s.rev, minRev, 0xffffffff));
+  events.sort((a,b) => a[0] - b[0]);
+  events.forEach(([seq, at], i) => {
+    check(seq === s.rev ? at === s.lastTime : at <= s.lastTime);
+    if (i) check(seq > events[i - 1][0] && at >= events[i - 1][1]);
+  });
+  return checkAbode(s, events, minRev);
+}
+
+function checkAbode(s, events, minRev) {
   const a = s.abode;
   if (a === undefined) return 0;
   fields(a, {days:[], claimed:[], owned:[], home:0}, false);
   const {days, claimed, owned, home} = a;
   check(Array.isArray(days) && Array.isArray(claimed) && Array.isArray(owned));
   check(days.length + claimed.length > 0);
-  // 正常读档只抽取已有事件的时间和版本。导入时复用已逐条核对的事件。
-  if (!events) {
-    minRev = minimumRevisions(s, s.tasks.filter(t => t.archived === null).length);
-    events = s.tasks.map(t => [Number(t.id.slice(1)), t.createdAt]);
-    for (const row of s.log) events.push([row.seq, row.at]);
-    events.sort((a,b) => a[0] - b[0]);
-  }
   // 买入时自动入住。当前住处若不是最后买入的，至少还切换过一次。
   const switched = owned.length && home !== owned[owned.length - 1] ? 1 : 0;
   const changes = days.length + claimed.length + owned.length + switched;
@@ -93,7 +126,10 @@ function validateAbode(s, events, minRev) {
 
 function validate(s) {
   const base = E.init(s.id, s.offset, s.lastTime);
-  fields(s, s.abode === undefined ? base : {...base, abode:s.abode}, false);
+  const model = {...base};
+  if (s.abode !== undefined) model.abode = s.abode;
+  if (s.encounters !== undefined) model.encounters = s.encounters;
+  fields(s, model, false);
   check(s.schema === base.schema && s.ruleset === base.ruleset && int(s.rev, 0, 0xffffffff));
   check(int(s.realm, 0, E.realms.length - 1) && int(s.practice, 0, E.practices.length - 1));
   check(Array.isArray(s.tasks) && Array.isArray(s.log) && s.log.length <= 10000);
@@ -113,9 +149,6 @@ function validate(s) {
     events.push([seq, t.createdAt]);
     previous = seq;
   }
-  const minRev = minimumRevisions(s, active);
-  check(active <= 250 && s.rev >= minRev);
-
   const seen = new Set(), mastery = base.mastery.slice();
   let paid = [], xp = 0, reached = 0, previousTime = 0;
   previous = 0;
@@ -142,14 +175,9 @@ function validate(s) {
     previous = e.seq;
     previousTime = e.at;
   }
-  events.sort((a,b) => a[0] - b[0]);
-  events.forEach(([seq, at], i) => {
-    check(seq === s.rev ? at === s.lastTime : at <= s.lastTime);
-    if (i) check(seq > events[i - 1][0] && at >= events[i - 1][1]);
-  });
   check(xp === s.xp && xp >= E.thresholds[s.realm] && mastery.every((n,i) => n === s.mastery[i]));
+  validateTimeline(s, events, active);
   checkChallenge(s, reached, events);
-  validateAbode(s, events, minRev);
 }
 
 function parseBackup(text) {
@@ -163,4 +191,4 @@ function parseBackup(text) {
     throw Error('档案损坏或版本不支持，请检查备份');
   }
 }
-module.exports = {parseBackup, validateAbode};
+module.exports = {parseBackup, validateTimeline, validateAbode:validateTimeline};

@@ -115,3 +115,29 @@ test('abode actions use server time and a transaction, even if a client replays 
   t.mock.timers.tick(100);
   assert.equal((await run(2,sign)).state.abode.days.length,2);
 });
+
+test('cloud encounter choices require an eligible log and commit exactly once',async t=>{
+  const {main,failNextTransaction}=fakeCloud(t);
+  const now=Date.parse('2026-12-15T23:59:59.900+08:00');
+  t.mock.timers.enable({apis:['Date'],now});
+  const run=(expectedRev,action)=>main({op:'action',expectedRev,action});
+  const day=Math.floor((now+480*60000)/86400000);
+  const pick={type:'encounter',day,choice:1,valid:true,seq:99,reward:8};
+  await main(get);
+  assert.equal((await run(0,pick)).ok,false);
+  await run(0,{type:'create',title:'阅读',repeat:'once',category:1,kind:'normal',
+    due:1440,start:'2026-12-15'});
+  const work=await run(1,{type:'complete',taskId:'t1',date:'2026-12-15'});
+  t.mock.timers.tick(100);
+  failNextTransaction();
+  assert.equal((await run(2,pick)).ok,false);
+  assert.deepEqual((await main(get)).state,work.state);
+  const first=await run(2,pick);
+  assert.equal(first.ok,true);
+  assert.equal(first.state.xp,1);
+  assert.deepEqual(first.state.encounters,[{day,choice:1,seq:3,at:now+100}]);
+  assert.equal((await run(2,pick)).ok,false);
+  const retry=await run(3,{...pick,choice:0});
+  assert.equal(retry.result.code,'duplicate');
+  assert.deepEqual(retry.state,first.state);
+});
