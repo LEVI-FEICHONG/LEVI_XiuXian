@@ -22,12 +22,12 @@
         <button class="primary" bindtap="breakthrough" disabled="{{working || !summary.challenge.ready}}">确认突破</button>
       </view>
       <view class="panel"><view class="section">五大功法</view><view wx:for="{{mastery}}" wx:key="index" class="between line" data-index="{{item.index}}" bindtap="selectPractice"><text>{{item.name}} {{item.active?'· 主修':''}}</text><text class="muted">{{item.value}} 次</text></view></view>
-      <button class="primary" bindtap="changeTab" data-tab="tasks">开始今日修炼</button>
+      <button class="primary" bindtap="changeTab" data-tab="tasks" data-today="{{true}}">开始今日修炼</button>
     </view>
     <view wx:if="{{tab==='tasks'}}">
       <view class="panel"><view class="between"><text class="section">修炼任务</text><picker mode="date" value="{{date}}" bindchange="setDate"><text class="phase">{{date}} ▾</text></picker></view>
         <view wx:if="{{!rows.length}}" class="muted empty">这一天还没有计划。</view>
-        <view wx:for="{{rows}}" wx:key="id" class="line"><view class="between"><view class="flex"><view>{{item.title}}</view><view class="small muted">{{item.category}} · {{item.kind}} · {{item.deadline}} 前</view><view wx:if="{{item.criterion}}" class="small muted">{{item.criterion}}</view><view wx:if="{{item.project}}" class="small muted">项目：{{item.project}}</view></view><button size="mini" class="action" disabled="{{working || item.done || date>today}}" data-id="{{item.id}}" bindtap="complete">{{item.done?item.result:'完成'}}</button></view></view>
+        <view wx:for="{{rows}}" wx:key="id" class="line"><view class="between"><view class="flex"><view>{{item.title}}</view><view class="small muted">{{item.category}} · {{item.kind}} · {{item.deadline}} 前</view><view wx:if="{{item.criterion}}" class="small muted">{{item.criterion}}</view><view wx:if="{{item.project}}" class="small muted">项目：{{item.project}}</view></view><button size="mini" class="action" disabled="{{working || item.done || date>today}}" data-id="{{item.id}}" data-date="{{date}}" bindtap="complete">{{item.done?item.result:'完成'}}</button></view></view>
       </view>
       <view class="panel"><view class="section">创建修炼任务</view>
         <input placeholder="任务名称" maxlength="64" value="{{form.title}}" data-field="title" bindinput="setField"/>
@@ -41,17 +41,22 @@
         <button class="primary" bindtap="create" disabled="{{working}}">创建任务</button>
         <view class="small muted">每天最多 3 次奖励，其中重大 1 次；每周重大最多 2 次。逾期可记录，不扣修为。</view>
       </view>
-      <view class="panel"><view class="section">已建立的计划</view><view wx:for="{{allTasks}}" wx:key="id" class="between line"><view class="flex">{{item.title}}<view class="small muted">{{item.repeat}} · {{item.start}}</view></view><button size="mini" data-id="{{item.id}}" bindtap="archive" disabled="{{working}}">停用</button></view></view>
+      <view class="panel"><view class="section">启用中的计划（{{allTasks.length}} / 250）</view><view wx:for="{{allTasks}}" wx:key="id" class="between line"><view class="flex">{{item.title}}<view class="small muted">{{item.repeat}} · {{item.start}}</view></view><button size="mini" data-id="{{item.id}}" bindtap="archive" disabled="{{working}}">停用</button></view></view>
     </view>
     <view wx:if="{{tab==='history'}}" class="panel"><view class="section">历练记录 · 最近 80 条</view><view wx:if="{{!logs.length}}" class="empty muted">尚无完成记录。</view><view wx:for="{{logs}}" wx:key="id" class="between line"><view class="flex">{{item.title}}<view class="small muted">{{item.date}} · {{item.kind}}</view></view><text class="reward">{{item.reward}}</text></view><button bindtap="exportData">导出完整档案</button></view>
     <view wx:if="{{tab==='device'}}">
       <view class="panel"><view class="section">实体灵鱼 · BLE</view><view class="muted">{{connected?'已连接 '+deviceName:'未连接'}}</view><view class="small muted">密钥从 ESP32 串口初始化时获取，仅在本次页面内保存。不要分享密钥。</view><input type="text" password="{{true}}" disabled="{{syncing || busy}}" maxlength="64" placeholder="设备 64 位十六进制密钥" value="{{secret}}" bindinput="setSecret"/>
         <button class="primary" bindtap="scan" disabled="{{busy || working || syncing}}">{{scanning?'重新搜索':'搜索灵鱼设备'}}</button>
         <view wx:if="{{scanText && !connected}}" class="small status">{{scanText}}</view>
-        <view wx:for="{{devices}}" wx:key="deviceId" class="between line"><text>{{item.name}} · {{item.rssi}} dBm</text><button size="mini" disabled="{{busy || syncing}}" data-id="{{item.deviceId}}" bindtap="connect">连接</button></view>
+        <view wx:for="{{devices}}" wx:key="deviceId" class="between line"><text>{{item.name}} · {{item.rssi}} dBm</text><button size="mini" disabled="{{busy || working || syncing}}" data-id="{{item.deviceId}}" bindtap="connect">连接</button></view>
         <button class="primary" bindtap="sync" disabled="{{!connected || busy || working || syncing}}">同步最新修为与境界</button><button bindtap="disconnect" disabled="{{!connected || busy || syncing}}">断开连接</button><view class="small status">{{syncText}}</view>
       </view>
-      <view class="panel"><view class="section">我的档案</view><view class="muted">{{mode}} · {{summary.id}}</view><view class="muted small">云端模式需真实 AppID 和云环境；本地与云端档案独立，不自动迁移。首次手动认证同步；连接保持时，新修为自动尝试同步。离开页面或断开后不承诺后台同步。</view><button bindtap="load" disabled="{{working || loading}}">刷新档案</button><button bindtap="exportData">导出档案</button></view>
+      <view class="panel"><view class="section">我的档案</view><view class="muted">{{mode}} · {{summary.id}}</view><view class="muted small">云端模式需真实 AppID 和云环境；本地与云端档案独立，不自动迁移。首次手动认证同步；连接保持时，新修为自动尝试同步。离开页面或断开后不承诺后台同步。</view><button bindtap="load" disabled="{{working || loading}}">刷新档案</button><button bindtap="exportData" disabled="{{working || loading}}">导出档案</button>
+        <block wx:if="{{canRestore}}">
+          <button bindtap="restoreData" disabled="{{working || loading || connected || scanning || busy || syncing}}">从剪贴板恢复本地档案</button>
+          <view class="small muted">换手机时，先复制旧手机导出的完整本地档案。请在创建任务和连接设备前恢复。确认后只替换本机空档，不会自动同步设备。</view>
+        </block>
+      </view>
     </view>
     <view class="nav"><view wx:for="{{tabs}}" wx:key="*this" data-tab="{{item}}" bindtap="changeTab" class="nav-item {{tab===item?'selected':''}}">{{item==='fish'?'灵鱼':item==='tasks'?'修炼':item==='history'?'历练':'设备'}}</view></view>
   </block>

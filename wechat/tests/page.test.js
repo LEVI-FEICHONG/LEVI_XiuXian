@@ -1,0 +1,266 @@
+'use strict';
+const assert = require('node:assert/strict');
+const {test} = require('node:test');
+const E = require('../miniprogram/lib/engine');
+const S = require('../miniprogram/lib/store');
+
+const sunday = Date.parse('2026-12-13T23:59:59.500+08:00');
+const task = {type:'create', title:'Walk', kind:'normal', repeat:'daily',
+  category:0, start:'2026-12-13', due:1440};
+const tap = dataset => ({currentTarget:{dataset}});
+
+async function openPage(t, initial) {
+  t.mock.timers.enable({apis:['Date', 'setTimeout'], now:sunday});
+  const saved = initial || E.transition(E.init('0123456789abcdef', 480, sunday), task, sunday).state;
+  const storage = new Map([['levi.cultivation.v03.local',saved]]);
+  global.wx = {
+    getStorageSync(name) { return structuredClone(storage.get(name)); },
+    setStorageSync(name, value) { storage.set(name,structuredClone(value)); },
+    showToast() {}
+  };
+  let page;
+  global.Page = definition => { page = definition; };
+  const source = require.resolve('../miniprogram/pages/index/index');
+  delete require.cache[source];
+  require(source);
+  t.after(() => {
+    page.onUnload();
+    delete require.cache[source];
+    delete global.Page;
+    delete global.wx;
+  });
+  page.setData = patch => {
+    for (const [name, value] of Object.entries(patch)) {
+      if (name.startsWith('form.')) page.data.form[name.slice(5)] = value;
+      else page.data[name] = value;
+    }
+  };
+  page.alive = page.visible = true;
+  await page.load();
+  return page;
+}
+
+test('returning on Monday uses the new day for both the daily reward and the draft', async t => {
+  const page = await openPage(t);
+  page.setField({...tap({field:'title'}), detail:{value:'Read'}});
+  page.onHide();
+  t.mock.timers.tick(1500);
+  page.onShow();
+  assert.equal(page.data.today, '2026-12-14');
+  assert.equal(page.data.date, '2026-12-14');
+  assert.equal(page.data.form.start, '2026-12-14');
+  assert.equal(page.data.form.title, 'Read');
+  await page.complete(tap({id:'t1', date:page.data.date}));
+  await page.create();
+  const saved = await S.load();
+  assert.equal(saved.xp, 1);
+  assert.equal(saved.tasks[1].start, saved.log[0].date);
+  assert.equal(saved.log.length, 1);
+});
+
+test('foreground midnight clears yesterday’s completion and stops updating when hidden', async t => {
+  const page = await openPage(t);
+  await page.complete(tap({id:'t1', date:'2026-12-13'}));
+  assert.equal(page.data.rows[0].done, true);
+  t.mock.timers.tick(500);
+  assert.equal(page.data.date, '2026-12-14');
+  assert.equal(page.data.rows[0].done, false);
+  await page.complete(tap({id:'t1', date:page.data.date}));
+  assert.equal((await S.load()).xp, 2);
+  page.onHide();
+  t.mock.timers.tick(86400000);
+  assert.equal(page.data.today, '2026-12-14');
+  page.onShow();
+  assert.equal(page.data.date, '2026-12-15');
+});
+
+test('manual history and future draft survive rollover, and the home shortcut selects today', async t => {
+  const page = await openPage(t);
+  page.setDate({detail:{value:'2026-12-09'}});
+  page.setField({...tap({field:'start'}), detail:{value:'2026-12-20'}});
+  page.onHide();
+  t.mock.timers.tick(1000);
+  page.onShow();
+  page.changeTab(tap({tab:'tasks'}));
+  assert.equal(page.data.date, '2026-12-09');
+  assert.equal(page.data.rows.length, 0);
+  page.changeTab(tap({tab:'tasks', today:true}));
+  assert.equal(page.data.date, '2026-12-14');
+  assert.equal(page.data.form.start, '2026-12-20');
+  assert.equal(page.data.rows[0].title, 'Walk');
+  page.setDate({detail:{value:'2026-12-13'}});
+  await page.complete(tap({id:'t1', date:'2026-12-13'}));
+  assert.equal((await S.load()).log[0].valid, false);
+});
+
+test('a tap from a stale row never completes another day, even before the timer runs', async t => {
+  const page = await openPage(t);
+  const old = tap({id:'t1', date:'2026-12-13'});
+  t.mock.timers.setTime(sunday + 1000);
+  await page.complete(old);
+  assert.equal((await S.load()).log.length, 0);
+  assert.equal(page.data.date, '2026-12-14');
+  await page.complete(old);
+  assert.equal((await S.load()).log.length, 0);
+  await page.complete(tap({id:'t1', date:'2026-12-14'}));
+  assert.equal((await S.load()).xp, 1);
+});
+
+test('creation across midnight refreshes the default start before saving', async t => {
+  const page = await openPage(t);
+  page.setField({...tap({field:'title'}), detail:{value:'Read'}});
+  t.mock.timers.setTime(sunday + 1000);
+  await page.create();
+  const saved = await S.load();
+  assert.equal(saved.tasks.length, 2);
+  assert.equal(E.dateText(saved.tasks[1].start), '2026-12-14');
+});
+
+const emptyProfile = () => E.init('aaaaaaaabbbbbbbb', 0, sunday);
+
+function backupText() {
+  const created = E.transition(E.init('1111111122222222', 480, sunday), task, sunday).state;
+  return JSON.stringify(E.transition(created, {type:'complete', taskId:'t1', date:'2026-12-13'}, sunday).state);
+}
+
+function clipboard(text, confirm=true) {
+  wx.getClipboardData = options => options.success({data:text});
+  wx.showModal = options => options.success({confirm});
+}
+
+test('restore previews the archive and resumes the original revision with no automatic device sync', async t => {
+  const page = await openPage(t, emptyProfile());
+  const text = backupText();
+  clipboard(text);
+  let preview;
+  wx.showModal = options => { preview = options.content; options.success({confirm:true}); };
+  page.data.secret = 'not-a-key';
+  await page.restoreData();
+  assert.match(preview, /1111111122222222/);
+  assert.doesNotMatch(preview, /Walk/);
+  assert.deepEqual(await S.load(), JSON.parse(text));
+  assert.equal(page.data.summary.xp, 1);
+  assert.equal(page.data.secret, '');
+  assert.equal(page.verified, false);
+  assert.equal(page.data.canRestore, false);
+  t.mock.timers.tick(1000);
+  await page.complete(tap({id:'t1', date:'2026-12-14'}));
+  const next = await S.load();
+  assert.equal(next.rev, 3);
+  assert.equal(next.xp, 2);
+});
+
+test('cancelling, invalid clipboard data or a storage failure preserves the empty profile', async t => {
+  const page = await openPage(t, emptyProfile());
+  clipboard(backupText(), false);
+  await page.restoreData();
+  assert.deepEqual(await S.load(), emptyProfile());
+  clipboard('invalid backup containing private text');
+  await page.restoreData();
+  assert.ok(page.data.error);
+  assert.doesNotMatch(page.data.error, /private text/);
+  assert.deepEqual(await S.load(), emptyProfile());
+  clipboard(backupText());
+  wx.setStorageSync = () => { throw Error('quota'); };
+  await page.restoreData();
+  assert.deepEqual(await S.load(), emptyProfile());
+  assert.deepEqual(page.state, emptyProfile());
+  assert.equal(page.data.working, false);
+});
+
+test('restoration cannot replace an active profile or run during a BLE connection', async t => {
+  const page = await openPage(t, emptyProfile());
+  clipboard(backupText());
+  page.data.connected = true;
+  await page.restoreData();
+  assert.deepEqual(await S.load(), emptyProfile());
+  page.data.connected = false;
+  await page.action({type:'practice', practice:3});
+  const active = await S.load();
+  assert.equal(page.data.canRestore, false);
+  await page.restoreData();
+  assert.deepEqual(await S.load(), active);
+});
+
+test('local state is rechecked after the confirmation dialog before writing a backup', async t => {
+  const page = await openPage(t, emptyProfile());
+  clipboard(backupText());
+  const newer = E.transition(emptyProfile(), task, sunday).state;
+  wx.showModal = options => {
+    wx.setStorageSync('levi.cultivation.v03.local', newer);
+    options.success({confirm:true});
+  };
+  await page.restoreData();
+  assert.deepEqual(await S.load(), newer);
+  assert.ok(page.data.error);
+  assert.deepEqual(page.state, newer);
+  assert.equal(await page.action({type:'practice', practice:3}), true);
+  assert.deepEqual((await S.load()).tasks, newer.tasks);
+});
+
+test('a cloud environment cannot import a local profile', t => {
+  const config = require('../miniprogram/config');
+  const source = require.resolve('../miniprogram/lib/store');
+  const original = require.cache[source], env = config.cloudEnv;
+  try {
+    config.cloudEnv = 'test-env';
+    delete require.cache[source];
+    const cloudStore = require(source);
+    assert.equal(cloudStore.canRestore(emptyProfile()), false);
+    assert.throws(() => cloudStore.prepareRestore(emptyProfile(), backupText()), /本地/);
+  } finally {
+    config.cloudEnv = env;
+    require.cache[source] = original;
+  }
+});
+
+test('a stale page cannot overwrite a restored profile even if revisions match', async t => {
+  const page = await openPage(t);
+  const other = E.transition(emptyProfile(), {type:'practice',practice:3}, sunday).state;
+  assert.equal(other.rev, page.state.rev);
+  wx.setStorageSync('levi.cultivation.v03.local', other);
+  page.verified = true;
+  page.data.secret = 'session';
+  assert.equal(await page.action({type:'practice',practice:2}), false);
+  assert.deepEqual(await S.load(), other);
+  assert.deepEqual(page.state, other);
+  assert.equal(page.verified, false);
+  assert.equal(page.data.secret, '');
+});
+
+test('a synced empty profile stays protected after disconnect and restart', async t => {
+  const page = await openPage(t, emptyProfile());
+  clipboard(backupText());
+  page.data.connected = true;
+  page.ble = {
+    async sync(profile) {return {rev:profile.rev,status:0};},
+    async dispose() {}
+  };
+  await page.sync();
+  page.data.connected = false;
+  assert.equal(page.data.canRestore, false);
+  assert.deepEqual(await S.load(), emptyProfile());
+  const storePath = require.resolve('../miniprogram/lib/store');
+  const original = require.cache[storePath];
+  delete require.cache[storePath];
+  try {
+    const restarted = require(storePath);
+    assert.equal(restarted.canRestore(await restarted.load()), false);
+  } finally {
+    require.cache[storePath] = original;
+  }
+  await page.restoreData();
+  assert.deepEqual(await S.load(), emptyProfile());
+});
+
+test('a backup dated in the future is refused until the phone clock catches up', async t => {
+  const page = await openPage(t, emptyProfile());
+  const future = E.init('1111111122222222', 480, sunday+1000);
+  clipboard(JSON.stringify(future));
+  await page.restoreData();
+  assert.deepEqual(await S.load(), emptyProfile());
+  assert.ok(page.data.error);
+  t.mock.timers.tick(1000);
+  await page.restoreData();
+  assert.deepEqual(await S.load(), future);
+});

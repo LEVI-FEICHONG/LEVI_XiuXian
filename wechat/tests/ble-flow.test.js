@@ -181,9 +181,9 @@ test('normal and major tasks update an established sync from zero to four XP', a
   t.mock.timers.enable({apis:['setTimeout']});
   t.mock.method(Date, 'now', () => Date.parse('2026-12-12T12:00:00+08:00'));
   const {wx} = fakeAdapter(t);
-  let saved;
-  wx.getStorageSync = () => saved;
-  wx.setStorageSync = (_, value) => { saved = structuredClone(value); };
+  const storage = new Map();
+  wx.getStorageSync = name => structuredClone(storage.get(name));
+  wx.setStorageSync = (name, value) => storage.set(name, structuredClone(value));
   wx.showToast = () => {};
   const page = fakePage(t);
   await page.load();

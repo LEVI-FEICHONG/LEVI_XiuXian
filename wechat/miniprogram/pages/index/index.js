@@ -6,23 +6,93 @@ const palette=['#f87171','#38bdf8','#a78bfa','#34d399','#fbbf24'];
 const emptyForm=date=>({title:'',criterion:'',category:1,kind:0,repeat:0,start:date,due:'23:59',project:''});
 const toast=s=>wx.showToast({title:String(s).slice(0,48),icon:'none',duration:2500});
 Page({
-  data:{tabs:['fish','tasks','history','device'],tab:'fish',mode:S.cloud?'云端档案':'本地档案',ready:false,loading:true,working:false,syncing:false,summary:null,progress:0,phaseText:'',theme:'#38bdf8',realms:E.realms,practices:E.practices,kinds,repeats,rows:[],allTasks:[],logs:[],mastery:[],date:'',today:'',form:emptyForm(''),projectName:'',secret:'',devices:[],connected:false,scanning:false,busy:false,deviceName:'',scanText:'',syncText:'尚未同步',error:''},
+  data:{tabs:['fish','tasks','history','device'],tab:'fish',mode:S.cloud?'云端档案':'本地档案',ready:false,canRestore:false,loading:true,working:false,syncing:false,summary:null,progress:0,phaseText:'',theme:'#38bdf8',realms:E.realms,practices:E.practices,kinds,repeats,rows:[],allTasks:[],logs:[],mastery:[],date:'',today:'',form:emptyForm(''),projectName:'',secret:'',devices:[],connected:false,scanning:false,busy:false,deviceName:'',scanText:'',syncText:'尚未同步',error:''},
   onLoad(){this.alive=true;this.visible=true;this.verified=false;try{this.ble=new FishBLE(p=>{if(this.alive){if(!p.connected){this.verified=false;clearTimeout(this.autoTimer);if(this.data.connected)this.setData({syncText:'已断开，修为仍保存在档案中'});}this.setData(p);}});}catch(e){this.ble=null;this.setData({syncText:'蓝牙不可用，请使用微信真机'});}this.load();},
-  onShow(){this.visible=true;if(this.state&&!this.data.working){this.refresh();if(this.verified&&this.lastSyncedRev!==this.state.rev)this.queueSync();}},
-  onHide(){this.visible=false;clearTimeout(this.autoTimer);},
-  onUnload(){this.alive=false;this.visible=false;clearTimeout(this.autoTimer);if(this.ble)this.ble.dispose().catch(()=>{});},
-  async load(){if(this.data.working)return;this.setData({loading:true,error:''});try{this.state=await S.load();const today=E.dateText(E.localDay(Date.now(),this.state.offset));this.setData({ready:true,date:today,form:emptyForm(today)});this.refresh();}catch(e){this.setData({error:e.message});}finally{this.setData({loading:false});}},
-  refresh(){if(!this.state||!this.alive)return;const s=this.state,summary=E.summary(s),today=E.dateText(E.localDay(Date.now(),s.offset)),date=this.data.date||today;const rows=E.occurrences(s,E.parseDay(date)).map(x=>({id:x.task.id,title:x.task.title,criterion:x.task.criterion,category:E.practices[x.task.category],kind:x.task.kind==='major'?'重大 +3':'普通 +1',deadline:x.task.due===1440?'24:00':String(Math.floor(x.task.due/60)).padStart(2,'0')+':'+String(x.task.due%60).padStart(2,'0'),done:!!x.done,result:x.done?(x.done.reward?'+'+x.done.reward:x.done.valid?'已记录 · 达上限':'逾期 · 无修为'):'',project:x.task.project}));
+  onShow(){this.visible=true;if(this.state){this.refresh();if(!this.data.working&&this.verified&&this.lastSyncedRev!==this.state.rev)this.queueSync();}},
+  onHide(){this.visible=false;clearTimeout(this.dayTimer);clearTimeout(this.autoTimer);},
+  onUnload(){this.alive=false;this.visible=false;clearTimeout(this.dayTimer);clearTimeout(this.autoTimer);if(this.ble)this.ble.dispose().catch(()=>{});},
+  async load(){
+    if(this.data.working||this.loadingProfile)return;
+    this.loadingProfile=true;
+    this.setData({loading:true,error:''});
+    try{
+      const s=await S.load();
+      if(this.alive)this.openProfile(s);
+    }catch(e){
+      if(this.alive)this.setData({error:e.message});
+    }finally{
+      this.loadingProfile=false;
+      if(this.alive)this.setData({loading:false});
+    }
+  },
+  openProfile(s,restored=false){
+    if(restored||(this.state&&s.id!==this.state.id)){
+      clearTimeout(this.autoTimer);
+      this.verified=false;
+      this.lastSyncedRev=undefined;
+      this.setData({secret:'',syncText:'档案已切换，请手动连接并同步'});
+    }
+    this.state=s;
+    const today=E.dateText(E.localDay(Date.now(),s.offset));
+    this.setData({ready:true,date:today,form:emptyForm(today)});
+    this.refresh();
+  },
+  refresh(showToday=false){
+    if(!this.state||!this.alive)return;
+    const s=this.state,summary=E.summary(s),now=Date.now(),day=E.localDay(now,s.offset);
+    const today=E.dateText(day);
+    // 默认日期随档案时区跨日，保留手选的历史日期和未来计划。
+    const date=showToday||!this.data.date||this.data.date===this.data.today?today:this.data.date;
+    if(this.data.form.start===this.data.today&&today!==this.data.today)this.setData({'form.start':today});
+    clearTimeout(this.dayTimer);
+    if(this.visible){
+      const midnight=(day+1)*86400000-s.offset*60000;
+      this.dayTimer=setTimeout(()=>this.refresh(),midnight-now);
+    }
+    const rows=E.occurrences(s,E.parseDay(date)).map(x=>({id:x.task.id,title:x.task.title,criterion:x.task.criterion,category:E.practices[x.task.category],kind:x.task.kind==='major'?'重大 +3':'普通 +1',deadline:x.task.due===1440?'24:00':String(Math.floor(x.task.due/60)).padStart(2,'0')+':'+String(x.task.due%60).padStart(2,'0'),done:!!x.done,result:x.done?(x.done.reward?'+'+x.done.reward:x.done.valid?'已记录 · 达上限':'逾期 · 无修为'):'',project:x.task.project}));
     const logs=s.log.slice(-80).reverse().map(x=>({id:x.id,title:x.title,date:E.dateText(x.day),reward:x.reward?'+'+x.reward:x.valid?'0 · 配额已满':'0 · 逾期',kind:x.kind==='major'?'重大':'普通'}));
     const allTasks=s.tasks.filter(x=>x.archived===null).map(t=>({id:t.id,title:t.title,start:E.dateText(t.start),repeat:repeats[['once','daily','weekly'].indexOf(t.repeat)],project:t.project}));
-    this.setData({summary,phaseText:labels[summary.phase],progress:summary.next===null?100:Math.min(100,Math.floor(summary.xp/summary.next*100)),theme:palette[summary.practice],rows,logs,allTasks,mastery:s.mastery.map((v,i)=>({name:E.practices[i],value:v,index:i,active:i===s.practice})),today,date,projectName:summary.challenge?summary.challenge.project:''});},
-  async action(a){if(!this.state||this.data.working)return false;this.setData({working:true,error:''});let changed=false;try{const r=await S.apply(this.state,a);changed=r.state.rev!==this.state.rev;this.state=r.state;this.refresh();const code=r.result.code;toast(code==='reward'?'修为 +'+r.result.reward:code==='duplicate'?'已结算，无重复奖励':code==='late'?'已记录逾期完成':code==='cap'?'已记录，本期奖励已满':a.type==='breakthrough'?'突破成功':'已保存');return true;}catch(e){if(e.state){this.state=e.state;this.refresh();}this.setData({error:e.message});toast(e.message);return false;}finally{this.setData({working:false});if(changed)this.queueSync();}},
-  changeTab(e){this.setData({tab:e.currentTarget.dataset.tab});if(this.state)this.refresh();},
+    this.setData({summary,canRestore:this.lastSyncedRev===undefined&&S.canRestore(s),phaseText:labels[summary.phase],progress:summary.next===null?100:Math.min(100,Math.floor(summary.xp/summary.next*100)),theme:palette[summary.practice],rows,logs,allTasks,mastery:s.mastery.map((v,i)=>({name:E.practices[i],value:v,index:i,active:i===s.practice})),today,date,projectName:summary.challenge?summary.challenge.project:''});},
+  async action(a){
+    if(!this.state||this.data.working||this.data.loading)return false;
+    this.setData({working:true,error:''});
+    let changed=false;
+    try{
+      const r=await S.apply(this.state,a);
+      changed=r.state.rev!==this.state.rev;
+      this.state=r.state;
+      this.refresh();
+      const code=r.result.code;
+      toast(code==='reward'?'修为 +'+r.result.reward:code==='duplicate'?'已结算，无重复奖励':code==='late'?'已记录逾期完成':code==='cap'?'已记录，本期奖励已满':a.type==='breakthrough'?'突破成功':'已保存');
+      return true;
+    }catch(e){
+      if(e.state){
+        if(e.state.id!==this.state.id)this.openProfile(e.state);
+        else{this.state=e.state;this.refresh();}
+      }
+      this.setData({error:e.message});
+      toast(e.message);
+      return false;
+    }finally{
+      this.setData({working:false});
+      if(changed)this.queueSync();
+    }
+  },
+  changeTab(e){this.setData({tab:e.currentTarget.dataset.tab});if(this.state)this.refresh(e.currentTarget.dataset.today===true);},
+  refreshDay(){
+    if(this.state&&this.data.today!==E.dateText(E.localDay(Date.now(),this.state.offset)))this.refresh();
+  },
   setDate(e){this.setData({date:e.detail.value});this.refresh();},
   setField(e){this.setData({['form.'+e.currentTarget.dataset.field]:e.detail.value});},
   setPick(e){this.setData({['form.'+e.currentTarget.dataset.field]:Number(e.detail.value)});},
-  async create(){const f=this.data.form;const time=f.due.split(':').map(Number);const due=time[0]*60+time[1];if(await this.action({type:'create',title:f.title,criterion:f.criterion,category:f.category,kind:['normal','major'][f.kind],repeat:['once','daily','weekly'][f.repeat],start:f.start,due:due===1439?1440:due,project:f.project}))this.setData({form:emptyForm(this.data.today)});},
-  complete(e){this.action({type:'complete',taskId:e.currentTarget.dataset.id,date:this.data.date});},
+  async create(){this.refreshDay();const f=this.data.form;const time=f.due.split(':').map(Number);const due=time[0]*60+time[1];if(await this.action({type:'create',title:f.title,criterion:f.criterion,category:f.category,kind:['normal','major'][f.kind],repeat:['once','daily','weekly'][f.repeat],start:f.start,due:due===1439?1440:due,project:f.project}))this.setData({form:emptyForm(this.data.today)});},
+  complete(e){
+    // 页面可能还没来得及重绘，旧行的点击不能结算另一日期。
+    const {id,date}=e.currentTarget.dataset;
+    this.refreshDay();
+    if(date!==this.data.date)return toast('日期已更新，请确认任务后再完成');
+    return this.action({type:'complete',taskId:id,date});
+  },
   archive(e){const id=e.currentTarget.dataset.id;wx.showModal({title:'停用任务？',content:'保留既有历史，今天及之后不再生成未完成实例。',success:r=>{if(r.confirm)this.action({type:'archive',taskId:id});}});},
   selectPractice(e){this.action({type:'practice',practice:Number(e.currentTarget.dataset.index)});},
   setProject(e){this.setData({projectName:e.detail.value});},
@@ -59,10 +129,40 @@ Page({
       if(!this.alive)return;
       this.verified=this.data.connected&&this.data.secret===secret;
       this.lastSyncedRev=r.rev;success=true;
-      this.setData({syncText:'设备已确认版本 '+r.rev+(r.status===1?'（重复同步无写入）':'')});
+      let syncText='设备已确认版本 '+r.rev+(r.status===1?'（重复同步无写入）':'');
+      try{S.noteSynced(attempted);}catch(e){syncText+='，本机未能记住设备绑定，请导出档案并保留当前档案 ID';}
+      this.setData({canRestore:false,syncText});
       if(!quiet)toast('灵鱼同步成功');
     }catch(e){if(this.alive){this.setData({syncText:e.message+' · 修为已保存在档案，可手动重试'});if(!quiet)toast(e.message);}}
     finally{this.syncing=false;if(this.alive){this.setData({syncing:false});if(attempted&&this.state.rev!==attempted.rev&&this.verified&&success)this.queueSync();}}
+  },
+  async restoreData(){
+    const blocked=()=>this.data.connected||this.data.busy||this.data.syncing||this.data.scanning;
+    if(this.data.working||this.data.loading||blocked()||!this.data.canRestore)return;
+    this.setData({working:true,error:''});
+    try{
+      const {data}=await new Promise((resolve,reject)=>wx.getClipboardData({
+        success:resolve,fail:()=>reject(Error('读取失败，请允许访问剪贴板并复制完整备份'))
+      }));
+      if(!this.alive||!this.visible)return;
+      const plan=S.prepareRestore(this.state,data);
+      const {id,realmName,xp,rev}=plan.summary;
+      const result=await new Promise((resolve,reject)=>wx.showModal({
+        title:'确认恢复本地档案？',
+        content:'档案 '+id+' · 版本 '+rev+'\n'+realmName+' · 修为 '+xp+' · '+plan.logCount+' 条记录\n将替换本机空档，不改变设备绑定。请确认这是你自己的本地备份。',
+        confirmText:'恢复',success:resolve,fail:()=>reject(Error('未能显示确认窗口，已取消恢复'))
+      }));
+      if(!result.confirm||!this.alive||!this.visible)return;
+      if(blocked())throw Error('请断开蓝牙后再恢复');
+      this.openProfile(plan.restore(),true);
+      toast('本地档案已恢复');
+    }catch(e){
+      if(!this.alive)return;
+      if(e.state)this.openProfile(e.state);
+      this.setData({error:e.message||'恢复失败，请检查备份'});
+    }finally{
+      if(this.alive)this.setData({working:false});
+    }
   },
   exportData(){if(!this.state)return;wx.showModal({title:'导出私人档案',content:'档案包含现实任务标题及完成记录。请妥善保管剪贴板内容，不要公开上传。',success:r=>{if(r.confirm)wx.setClipboardData({data:JSON.stringify(this.state),success:()=>toast('档案已复制')});}});}
 });
