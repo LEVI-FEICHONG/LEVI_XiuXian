@@ -464,3 +464,126 @@ test('cloud check-in follows the server midnight even when the phone is ahead',a
     require.cache[source]=original;
   }
 });
+
+test('reading the calendar, stats and collection is isolated from the task picker, storage and BLE',async t=>{
+  const previous='2026-11-29', start=sunday-14*86400000;
+  const init=E.init('0123456789abcdef',480,start);
+  const created=E.transition(init,{...task,start:previous},start).state;
+  const initial=E.transition(created,{type:'complete',taskId:'t1',date:previous},start).state;
+  const page=await openPage(t,initial);
+  page.verified=true;
+  page.data.connected=true;
+  page.lastSyncedRev=initial.rev;
+  page.syncState=()=>assert.fail('reading the journal must not write to the device');
+  page.setDate({detail:{value:'2026-12-18'}});
+  page.changeTab(tap({tab:'history'}));
+  assert.equal(page.data.journal.date,'2026-12-13');
+  assert.equal(page.data.journal.total.xp,1);
+  page.pickMonth({detail:{value:'2026-11'}});
+  page.selectDay(tap({day:E.parseDay(previous)}));
+  assert.equal(page.data.story.done,false);
+  assert.equal(page.data.journal.detail.rows[0].title,'Walk');
+  page.journalTab(tap({mode:'stats'}));
+  assert.equal(page.data.journal.practices[0].count,1);
+  page.journalTab(tap({mode:'book'}));
+  assert.equal(page.data.book.pendingCount,1);
+  page.journalTab(tap({mode:'logs'}));
+  assert.equal(page.data.logs.length,1);
+  t.mock.timers.tick(1000);
+  assert.equal(page.data.date,'2026-12-18');
+  assert.equal(page.data.journal.date,previous);
+  assert.deepEqual(await S.load(),initial);
+});
+
+test('an encounter choice only appears after a successful save and cannot be awarded twice',async t=>{
+  const page=await openPage(t);
+  assert.equal(page.data.pet.mood,'calm');
+  await page.complete(tap({id:'t1',date:page.data.today}));
+  const saved=await S.load(),day=E.parseDay(page.data.today);
+  assert.equal(page.data.pet.mood,'glad');
+  page.changeTab(tap({tab:'history',story:true}));
+  assert.equal(page.data.journalMode,'book');
+  assert.equal(page.data.story.day,day);
+  const choose=tap({day,choice:0});
+  const write=wx.setStorageSync;
+  wx.setStorageSync=()=>{throw Error('quota')};
+  await page.chooseStory(choose);
+  assert.equal(page.data.story.done,false);
+  assert.equal(page.data.scene.charm,-1);
+  assert.deepEqual(await S.load(),saved);
+  wx.setStorageSync=write;
+  await Promise.all([page.chooseStory(choose),page.chooseStory(tap({day,choice:1}))]);
+  assert.equal(page.data.story.done,true);
+  assert.equal(page.data.book.count,1);
+  assert.equal(page.data.book.pendingCount,0);
+  assert.equal(page.data.scene.charm,page.data.story.id);
+  assert.equal(page.data.pet.mood,'excited');
+  assert.equal(page.data.summary.xp,saved.xp);
+  assert.equal(page.data.abode.dew,0);
+  assert.equal((await S.load()).rev,saved.rev+1);
+  page.changeTab(tap({tab:'fish'}));
+  await page.load();
+  assert.equal(page.data.scene.charm,E.encounterIndex(saved.id,day));
+  assert.equal(page.data.scene.burstId,0);
+  t.mock.timers.tick(500);
+  assert.equal(page.data.pet.mood,'calm');
+  assert.equal(page.data.scene.charm,-1);
+  page.changeTab(tap({tab:'history'}));
+  page.openStory(tap({day}));
+  assert.equal(page.data.story.done,true);
+  await page.chooseStory(tap({day,choice:1}));
+  assert.equal((await S.load()).encounters[0].choice,0);
+});
+
+test('stale taps at midnight do not answer a different story and yesterday remains available',async t=>{
+  const page=await openPage(t);
+  const date=page.data.today,day=E.parseDay(date);
+  await page.complete(tap({id:'t1',date}));
+  page.changeTab(tap({tab:'history',story:true}));
+  t.mock.timers.setTime(sunday+1000);
+  await page.chooseStory(tap({day,choice:0}));
+  assert.equal(page.data.story,null);
+  assert.equal((await S.load()).encounters,undefined);
+  await page.complete(tap({id:'t1',date:page.data.today}));
+  assert.equal(page.data.story.day,day+1);
+  page.openStory(tap({day}));
+  await page.chooseStory(tap({day,choice:1}));
+  assert.equal(page.data.journal.date,date);
+  assert.equal(page.data.story.done,true);
+  assert.equal(page.data.scene.charm,-1);
+  assert.equal(page.data.book.pendingCount,1);
+  assert.equal(page.data.book.pending[0].day,day+1);
+});
+
+test('opening the book from an empty past day finds today and replays the chosen charm',async t=>{
+  const page=await openPage(t);
+  await page.complete(tap({id:'t1',date:page.data.today}));
+  const day=E.parseDay(page.data.today);
+  page.changeTab(tap({tab:'history',story:true}));
+  await page.chooseStory(tap({day,choice:0}));
+  page.journalTab(tap({mode:'calendar'}));
+  page.selectDay(tap({day:day-1}));
+  assert.equal(page.data.story,null);
+  page.journalTab(tap({mode:'book'}));
+  assert.equal(page.data.journal.date,page.data.today);
+  assert.equal(page.data.story.done,true);
+  assert.equal(page.data.storyScene.charm,page.data.story.id);
+  t.mock.timers.tick(500);
+  assert.equal(page.data.storyScene,null);
+  page.openStory(tap({day}));
+  assert.equal(page.data.storyScene.charm,page.data.story.id);
+  assert.equal(page.data.scene.charm,-1);
+  assert.equal((await S.load()).encounters.length,1);
+});
+
+test('late pagination and reply taps are ignored after changing journal views',async t=>{
+  const page=await openPage(t);
+  await page.complete(tap({id:'t1',date:page.data.today}));
+  const saved=await S.load();
+  page.changeTab(tap({tab:'history',story:true}));
+  page.journalTab(tap({mode:'stats'}));
+  page.turnPage(tap({list:'book',step:1}));
+  await page.chooseStory(tap({day:E.parseDay(page.data.today),choice:1}));
+  assert.deepEqual(await S.load(),saved);
+  assert.equal(page.data.journalMode,'stats');
+});

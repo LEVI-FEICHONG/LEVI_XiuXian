@@ -32,6 +32,10 @@
             <text>{{practices[summary.practice]}} · {{summary.tier===0?'初习':summary.tier+' 层'}}</text>
             <text>{{connected?'设备已连接':'设备未连接'}} · 版本 {{summary.rev}}</text>
           </view>
+          <view class="between pet-line">
+            <view>性格 · {{pet.traitName}}　心情 · {{pet.moodName}}</view>
+            <button class="guide-link" data-tab="history" data-story="{{true}}" bindtap="changeTab">{{pet.charmName|| (pet.active?'今日奇遇':'奇遇簿')}}  〉</button>
+          </view>
           <view class="between water-hint">
             <text class="small muted">{{place.name}} · 轻点水面投珠</text>
             <button class="guide-link" data-tab="abode" bindtap="changeTab">{{!abode.checked?'去签到':abode.readyCount?'领取成就':'换洞府'}}  〉</button>
@@ -125,6 +129,7 @@
       </view>
     </view>
     <view wx:if="{{tab==='tasks'}}">
+      <button wx:if="{{pet.active && pet.charm===-1}}" class="story-notice" data-tab="history" data-story="{{true}}" bindtap="changeTab">灵鱼带回了今日奇遇　〉</button>
       <view class="panel"><view class="between"><text class="section">修炼任务</text><picker mode="date" value="{{date}}" bindchange="setDate"><text class="phase">{{date}} ▾</text></picker></view>
         <view wx:if="{{!rows.length}}" class="muted empty">这一天还没有计划。</view>
         <view wx:for="{{rows}}" wx:key="id" class="line"><view class="between"><view class="flex"><view>{{item.title}}</view><view class="small muted">{{item.category}} · {{item.kind}} · {{item.deadline}} 前</view><view wx:if="{{item.criterion}}" class="small muted">{{item.criterion}}</view><view wx:if="{{item.project}}" class="small muted">项目：{{item.project}}</view></view><button size="mini" class="action" disabled="{{working || item.done || date>today}}" data-id="{{item.id}}" data-date="{{date}}" bindtap="complete">{{item.done?item.result:'完成'}}</button></view></view>
@@ -143,7 +148,7 @@
       </view>
       <view class="panel"><view class="section">启用中的计划（{{allTasks.length}} / 250）</view><view wx:for="{{allTasks}}" wx:key="id" class="between line"><view class="flex">{{item.title}}<view class="small muted">{{item.repeat}} · {{item.start}}</view></view><button size="mini" data-id="{{item.id}}" bindtap="archive" disabled="{{working}}">停用</button></view></view>
     </view>
-    <view wx:if="{{tab==='history'}}" class="panel"><view class="section">历练记录 · 最近 80 条</view><view wx:if="{{!logs.length}}" class="empty muted">尚无完成记录。</view><view wx:for="{{logs}}" wx:key="id" class="between line"><view class="flex">{{item.title}}<view class="small muted">{{item.date}} · {{item.kind}}</view></view><text class="reward">{{item.reward}}</text></view><button bindtap="exportData">导出完整档案</button></view>
+    <block wx:if="{{tab==='history'}}"><include src="./history.wxml"/></block>
     <view wx:if="{{tab==='device'}}">
       <view class="panel"><view class="section">实体灵鱼 · BLE</view><view class="muted">{{connected?'已连接 '+deviceName:'未连接'}}</view><view class="small muted">密钥从 ESP32 串口初始化时获取，仅在本次页面内保存。不要分享密钥。</view><input type="text" password="{{true}}" disabled="{{syncing || busy}}" maxlength="64" placeholder="设备 64 位十六进制密钥" value="{{secret}}" bindinput="setSecret"/>
         <button class="primary" bindtap="scan" disabled="{{busy || working || syncing}}">{{scanning?'重新搜索':'搜索灵鱼设备'}}</button>

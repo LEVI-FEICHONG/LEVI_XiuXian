@@ -175,7 +175,7 @@ function koi(g,r,c,t,chase){
   }
   if(r>=3)pearl(g,416,184,13+1.8*sin(t*2.1),gilded?c[2]:'#ff8248');
   g.restore();
-  if(chase)return project(360,198,562-center,-4,angle,width);
+  return project(360,198,562-center,-4,angle,width);
 }
 
 function claw(g,node,c,front,t){
@@ -295,7 +295,7 @@ function dragon(g,r,c,t,chase){
   const head=points[n],angle=.06*sin(t*1.45)-.06;
   g.save();g.translate(head.x,head.y);g.rotate(angle);
   dragonHead(g,r,c,t);g.restore();
-  if(chase)return project(head.x,head.y,81,22,angle,1);
+  return project(head.x,head.y,81,22,angle,1);
 }
 function playWithPearl(g,touch,mouth,c){
   const {x,y,age}=touch;
@@ -331,6 +331,155 @@ function playWithPearl(g,touch,mouth,c){
     g.restore();
   }
 }
+// 性格只改变游动节拍，水面、投珠和突破始终按实际时间播放。
+function swimTime(t,trait){
+  switch(trait){
+    case 0:return t*1.24+.09*sin(3*t);
+    case 1:return t+.36*sin(2*t);
+    case 2:return t*.83;
+    case 3:return t*.66+.12*sin(.9*t);
+    case 4:return t*1.08+.25*sin(t);
+    default:return t;
+  }
+}
+function moodMarks(g,mood,mouth,t){
+  const x=Math.min(W-40,mouth.x+9),y=Math.max(62,mouth.y-61);
+  g.save();g.translate(x,y);
+  if(mood==='calm'||mood==='glad'){
+    const happy=mood==='glad';
+    for(let i=0;i<(happy?4:1);i++){
+      const p=(t*(happy ? .52 : .35)+i*.25)%1;
+      const u=sin(8*p+i)*9,v=15-p*64,r=4+p*5;
+      g.save();g.globalAlpha*=sin(Math.PI*p);
+      dot(g,u,v,r,'rgba(95,216,231,.35)',IVORY,1.6);
+      dot(g,u-r*.3,v-r*.4,1.7,'white');
+      g.restore();
+    }
+  }else if(mood==='excited'){
+    for(let i=0;i<2;i++){
+      const p=(t*.6+.5*i)%1;
+      g.save();g.translate((i?1:-1)*11,13-p*54);g.rotate(i ? .26 : -.2);
+      g.globalAlpha*=sin(p*Math.PI);
+      path(g,[[0,10],[-26,-8,-6,-17,0,-8],[6,-17,26,-8,0,10]],'#ff7986',IVORY,2);
+      dot(g,-6,-6,2,'white');g.restore();
+    }
+  }else if(mood==='proud'){
+    g.translate(-33,-16+sin(t*2)*4);
+    path(g,[[-26,-8],[-9,4],[0,-16],[11,4],[27,-8],[19,11],[-19,11]],'#c2762e',GOLD,2);
+    for(let i=-1;i<=1;i++)star(g,i*26,i?-9:-18,8+sin(4*t+i)*3,IVORY);
+    dot(g,0,3,4,'#6be7da',IVORY,1.6);
+  }
+  g.restore();
+}
+
+function fireflies(g,t){
+  for(let i=0;i<3;i++){
+    const a=t*1.6+i*2;
+    g.save();g.translate((i-1)*32+sin(a)*8,-(i%2)*19+cos(a*1.3)*11);
+    g.rotate(.5*sin(a));g.scale(i===1?1:.72,i===1?1:.72);
+    glow(g,0,3,32,'#d6ff58',.77+.2*sin(a*3));
+    for(const side of [-1,1]){
+      const v=-10+6*sin(24*t);
+      path(g,[[0,-7],[side*14,v-9,side*18,v+9,0,-2]],'#b6f4d3',IVORY);
+    }
+    dot(g,0,-7,4,'#173f40',GOLD);dot(g,0,3,6,'#ebff69',IVORY,1.6);
+    star(g,0,3,9,IVORY);g.restore();
+  }
+}
+function blossom(g,t){
+  path(g,[[0,8],[-10,-20,-40,-19],[-36,4,-1,8]],'#3f9f87',GOLD,1.5);
+  path(g,[[6,7],[17,-11,37,-8],[22,14,6,7]],'#86c89b',GOLD,1.5);
+  g.rotate(.14*sin(t));
+  const pink=grad(g,0,-31,0,0,'#fff2df','#ff94a9','#d63666');
+  for(let i=0;i<5;i++){
+    g.rotate(TAU/5);
+    path(g,[[0,0],[-23,-18,-9,-36,0,-26],[9,-36,23,-18,0,0]],pink,IVORY,1.3);
+    path(g,[[0,0],[4,-14]],null,GOLD,1.6);dot(g,4,-14,2,GOLD);
+  }
+  dot(g,0,0,6,'#ec953b',GOLD,2);star(g,0,0,9,IVORY);
+}
+function paperBoat(g,t){
+  g.rotate(.07*sin(2*t));
+  path(g,[[-45,-11],[0,-3],[44,-13],[25,13],[-24,13]],'#d9a474',GOLD,1.7);
+  path(g,[[-22,3],[3,-31],[23,4]],'#fff7df',GOLD,1.5);
+  path(g,[[3,-31],[23,4],[2,7]],'#bde5f5');
+  path(g,[[-45,-11],[25,13],[-24,13]],'#afdce8',IVORY,1.5);
+  path(g,[[44,-13],[25,13],[-24,13]],'#ffebc5',IVORY,1.5);
+  path(g,[[3,-29],[1,6]],null,'#9bbacf',1.8);
+  star(g,2,-9,8,'#db6750');
+}
+function snowCrystal(g,t){
+  g.rotate(.41*t);
+  for(let i=0;i<6;i++){
+    g.rotate(TAU/6);
+    const points=[[0,-31],[5,-15],[12,-11],[3,-6],[0,0],[-3,-6],[-12,-11],[-5,-15]];
+    path(g,points,'#86dafa',IVORY,1.5);
+    path(g,[[-8,-24],[0,-17],[8,-24]],null,'#d7fbff',2.7);
+    dot(g,0,-32,2.5,IVORY);
+  }
+  dot(g,0,0,8,'#117ca6',IVORY,2);star(g,0,0,8,IVORY);
+}
+function lotusBloom(g,t){
+  path(g,[[4,9],[52,-6,63,24,2,20],[-51,22,-56,-5,-4,7],[0,12]],'#136b67','#79e2aa',1.6);
+  for(const i of [-3,3,-2,2,-1,1,0]){
+    g.save();g.translate(0,13);g.rotate(i*(.46+.04*sin(t)));
+    const tip=-42+Math.abs(i)*2;
+    path(g,[[0,0],[-14,-9,-12,-19,0,tip],[12,-19,14,-9,0,0]],
+      grad(g,0,tip,0,0,IVORY,'#66f6ee','#087497'),IVORY,1.6);
+    g.restore();
+  }
+  star(g,0,6,12,GOLD);
+}
+function stardust(g,t){
+  g.rotate(.17*sin(t));
+  path(g,[[-10,-20],[-12,-32],[12,-32],[10,-20]],'#a86330',GOLD,2);
+  path(g,[[-10,-21],[-10,-14],[-34,-2,-27,26,0,26],[27,26,34,-2,10,-14],[10,-21]],
+    grad(g,-22,0,22,0,'#89b5c1','#284f75','#20445b'),IVORY,2);
+  path(g,[[-20,4],[-4,-5,7,11,20,1],[18,28,-15,29,-20,4]],
+    grad(g,0,1,0,22,IVORY,GOLD,'#dc7a35'));
+  path(g,[[-13,-20],[13,-20],[23,-26],[21,-12],[13,-20],[26,-7]],null,'#ff8666',3);
+  for(let i=0;i<6;i++)star(g,14*cos(i*9),10+sin(t*2+i)*9-i*2,4+2*sin(t*3+i),IVORY);
+  star(g,-12,-7,9,GOLD);
+}
+function mapleLeaf(g,t){
+  g.rotate(-.6+.28*sin(t));
+  path(g,[[0,9],[2,19,-4,31]],null,GOLD,3);
+  const points=[[0,11],[-24,9],[-18,3],[-35,-10],[-14,-7],[-22,-27],[-6,-16],[0,-36],
+    [7,-16],[22,-27],[14,-7],[35,-10],[18,3],[24,9]];
+  path(g,points,grad(g,0,-34,0,11,'#ffbc42','#ff5726','#a01534'),GOLD,2);
+  for(let i=1;i<points.length;i+=2)path(g,[[0,10],points[i]],null,'#ffd889',1.3);
+}
+function windChime(g,t){
+  g.translate(72,-2);g.rotate(.14*sin(t*1.5));
+  path(g,[[0,0],[0,72]],null,GOLD,2.5);
+  dot(g,0,17,5,'#e76752',GOLD,1.5);
+  path(g,[[-25,51],[-16,44,-26,22,0,22],[26,22,16,44,25,51],[0,58,-25,51]],
+    grad(g,-24,0,24,0,'#10506b','#5cd7ca','#164354'),GOLD,2);
+  path(g,[[-19,44],[0,50,19,44]],null,IVORY,1.5);
+  star(g,0,36,9,IVORY);
+  g.translate(0,65);g.rotate(.18*sin(t*1.5-.8));
+  const wave=6*sin(t*2);
+  path(g,[[-7,0],[-10,25,wave-7,45],[wave+7,43],[4,23,7,0]],'#f06e62',GOLD,1.5);
+  star(g,-2,19,8,IVORY);dot(g,0,-5,4,GOLD);
+}
+const charms=[fireflies,blossom,paperBoat,snowCrystal,lotusBloom,stardust,mapleLeaf,windChime];
+function keepsake(g,id,t){
+  if(!Number.isInteger(id)||!charms[id])return;
+  g.save();
+  if(id!==7){
+    g.translate(607+sin(.8*t)*9,338+cos(1.8*t)*3);
+    for(let i=0;i<3;i++){
+      const w=37-9*i+6*sin(t*2-i),y=22+i*5;
+      path(g,[[-w,y],[0,y+2,w,y]],null,'rgba(207,240,255,.5)',1.5);
+    }
+    glow(g,0,0,52,'#a9ebe6',.38);
+    star(g,-34,-23,6+3*sin(t*3),IVORY);
+    star(g,30,10,7+3*cos(t*3),GOLD);
+  }
+  charms[id](g,t);
+  g.restore();
+}
+
 function drawScene(g,scene,time,burst=-1,touch=null){
   const r=scene.realm,c=inks[scene.practice],tier=scene.tier;
   const energy=burst>=0?Math.max(0,1-Math.abs(burst-.35)/.24):0;
@@ -341,12 +490,14 @@ function drawScene(g,scene,time,burst=-1,touch=null){
   // 兴起、追珠、归位共用缓入缓出曲线。长身的蛟龙保留两侧余量。
   const chase=touch?Math.pow(sin(Math.PI*touch.age/TOUCH_SECONDS),2):0;
   const dx=touch?(touch.x-360)/360:0,dy=touch?(touch.y-200)/200:0;
-  const x=360+sin(time*.83)*18+dx*chase*(r===0?74:r<5?39:17);
-  const y=200+cos(time*1.51)*9+dy*chase*(r<5?22:36);
+  const swim=scene.preview?time:swimTime(time,scene.trait);
+  const x=360+sin(swim*.83)*18+dx*chase*(r===0?74:r<5?39:17);
+  const y=200+cos(swim*1.51)*9+dy*chase*(r<5?22:36);
   const angle=touch?chase*(dy*.1-.055*sin(touch.age*8)):0;
   const scale=1-.12*energy-.06*chase;
   const power=scene.phase==='ready'||scene.phase==='max';
   glow(g,x,y,210,c[2],power ? .44 : .24);
+  if(!scene.preview)keepsake(g,scene.charm,time);
   for(let i=0;i<30+tier*9;i++){
     const a=37*i+time*(.34+.025*(i%6));
     const rx=40+(i*71)%266,ry=58+(i*97)%94;
@@ -361,9 +512,11 @@ function drawScene(g,scene,time,burst=-1,touch=null){
   if(angle)g.rotate(angle);
   g.scale(scale,scale);
   g.translate(-360,-200);
-  const mouth=r<5?koi(g,r,c,time,chase):dragon(g,r,c,time,chase);
+  const local=r<5?koi(g,r,c,swim,chase):dragon(g,r,c,swim,chase);
   g.restore();
-  if(touch)playWithPearl(g,touch,mouth?project(x,y,mouth.x-360,mouth.y-200,angle,scale):touch,c);
+  const mouth=project(x,y,local.x-360,local.y-200,angle,scale);
+  if(!scene.preview&&burst<0&&scene.mood)moodMarks(g,scene.mood,mouth,time);
+  if(touch)playWithPearl(g,touch,mouth,c);
   for(let i=0;i<tier;i++){
     const a=time*1.6+i*TAU/3;
     const sx=x+246*cos(a),sy=y+103*sin(a)+25*cos(a);

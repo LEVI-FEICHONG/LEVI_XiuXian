@@ -1,3 +1,4 @@
+@import "./history.wxss";
 .page{padding:32rpx 26rpx calc(140rpx + env(safe-area-inset-bottom));background:linear-gradient(180deg,#0d2230,#08131f 860rpx);min-height:100vh;box-sizing:border-box}
 .header,.between,.select,.identity{display:flex;align-items:center;justify-content:space-between;gap:16rpx}
 .header{margin-bottom:28rpx;padding:0 6rpx}

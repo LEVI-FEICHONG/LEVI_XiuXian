@@ -1,5 +1,7 @@
 'use strict';
 const E=require('../../lib/engine'),S=require('../../lib/store'),{FishBLE}=require('../../lib/ble');
+const {companion}=require('../../lib/companion');
+const {historyData,historyMethods}=require('./history');
 const labels={progress:'修炼中',bottleneck:'瓶颈期',ready:'可突破',max:'圆满'};
 const kinds=['普通任务 +1','重大事件 +3'],repeats=['一次性','每天','每周'];
 const {colors:palette,BURST_MS}=require('../../lib/art');
@@ -11,7 +13,8 @@ const atlas=E.realms.map((name,index)=>({
 const emptyForm=date=>({title:'',criterion:'',category:1,kind:0,repeat:0,start:date,due:'23:59',project:''});
 const toast=s=>wx.showToast({title:String(s).slice(0,48),icon:'none',duration:2500});
 Page({
-  data:{tabs:['fish','tasks','abode','history','device'],tab:'fish',atlas,scene:null,guide:null,
+  ...historyMethods,
+  data:{...historyData,pet:null,tabs:['fish','tasks','abode','history','device'],tab:'fish',atlas,scene:null,guide:null,
     abode:null,place:null,celebrating:false,mode:S.cloud?'云端档案':'本地档案',ready:false,canRestore:false,loading:true,working:false,syncing:false,summary:null,progress:0,phaseText:'',theme:'#38bdf8',realms:E.realms,practices:E.practices,kinds,repeats,rows:[],allTasks:[],logs:[],mastery:[],date:'',today:'',form:emptyForm(''),projectName:'',secret:'',devices:[],connected:false,scanning:false,busy:false,deviceName:'',scanText:'',syncText:'尚未同步',error:''},
   onLoad(){this.alive=true;this.visible=true;this.verified=false;try{this.ble=new FishBLE(p=>{if(this.alive){if(!p.connected){this.verified=false;clearTimeout(this.autoTimer);if(this.data.connected)this.setData({syncText:'已断开，修为仍保存在档案中'});}this.setData(p);}});}catch(e){this.ble=null;this.setData({syncText:'蓝牙不可用，请使用微信真机'});}this.load();},
   onShow(){this.visible=true;if(this.state){this.refresh();if(!this.data.working&&this.verified&&this.lastSyncedRev!==this.state.rev)this.queueSync();}},
@@ -40,8 +43,9 @@ Page({
     }
     this.visitId=null;
     this.state=s;
+    this.resetJournal();
     const today=E.dateText(E.localDay(S.now(),s.offset));
-    this.setData({ready:true,date:today,form:emptyForm(today),guide:null});
+    this.setData({ready:true,date:today,form:emptyForm(today),guide:null,...historyData});
     this.refresh();
   },
   refresh(showToday=false){
@@ -68,12 +72,20 @@ Page({
     });
     abode.readyCount=abode.achievements.filter(item=>item.met&&!item.claimed).length;
     const place=abode.homes[this.visitId]||abode.homes[abode.home];
-    this.setData({summary,abode,place,scene:this.makeScene(summary,guide,place),nextRealm:atlas[summary.realm+1]||null,canRestore:this.lastSyncedRev===undefined&&S.canRestore(s),phaseText:labels[summary.phase],progress:summary.next===null?100:Math.min(100,Math.floor(summary.xp/summary.next*100)),theme:palette[summary.practice],rows,logs,allTasks,mastery:s.mastery.map((v,i)=>({name:E.practices[i],value:v,index:i,color:palette[i],glyph:E.practices[i].slice(0,1),active:i===s.practice})),today,date,projectName:summary.challenge?summary.challenge.project:''});},
+    const pet=companion(s,day);
+    const scene=this.makeScene(summary,guide,place,pet);
+    this.setData({...this.journalView(day,scene),summary,abode,place,pet,scene,
+      nextRealm:atlas[summary.realm+1]||null,canRestore:this.lastSyncedRev===undefined&&S.canRestore(s),
+      phaseText:labels[summary.phase],progress:summary.next===null?100:Math.min(100,Math.floor(summary.xp/summary.next*100)),
+      theme:palette[summary.practice],rows,logs,allTasks,
+      mastery:s.mastery.map((v,i)=>({name:E.practices[i],value:v,index:i,color:palette[i],glyph:E.practices[i].slice(0,1),active:i===s.practice})),
+      today,date,projectName:summary.challenge?summary.challenge.project:''});
+  },
   // 图鉴只替换画面，不改档案、结算摘要或 BLE 快照。
-  makeScene(summary,guide,place=this.data.place){
+  makeScene(summary,guide,place=this.data.place,pet=this.data.pet){
     const {id,realm,practice,tier,phase}=summary;
     const home=place.id;
-    return {id,practice,tier,home,realm:guide?guide.index:realm,
+    return {id,practice,tier,home,trait:pet.trait,mood:pet.mood,charm:pet.charm,realm:guide?guide.index:realm,
       preview:!!guide||home!==(this.state.abode?this.state.abode.home:0),
       phase:guide?(guide.index===7?'max':'progress'):phase,burstId:this.burstId||0};
   },
@@ -144,6 +156,8 @@ Page({
         clearTimeout(this.burstTimer);
         this.burstTimer=setTimeout(()=>this.setData({celebrating:false}),BURST_MS);
         if(wx.pageScrollTo)wx.pageScrollTo({scrollTop:0,duration:160});
+      }else if(code==='encounter'){
+        if(this.data.tab!=='history')toast('奇遇已记入历练');
       }else if(code==='checkin'||code==='claim'){
         toast((code==='checkin'?'签到成功':'领取成功')+' · 灵露 +'+r.result.dew);
       }else if(code==='home'){
@@ -167,7 +181,12 @@ Page({
   },
   changeTab(e){
     this.visitId=null;
-    this.setData({tab:e.currentTarget.dataset.tab,guide:null});
+    const {tab,story}=e.currentTarget.dataset;
+    if(tab==='history'&&story){
+      this.resetJournal();
+      this.setData({journalMode:'book'});
+    }
+    this.setData({tab,guide:null});
     if(this.state)this.refresh(e.currentTarget.dataset.today===true);
     if(wx.pageScrollTo)wx.pageScrollTo({scrollTop:0,duration:0});
   },

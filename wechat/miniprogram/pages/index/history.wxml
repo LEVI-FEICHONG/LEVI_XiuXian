@@ -1,0 +1,163 @@
+<view wx:if="{{journal}}" class="journal">
+  <view class="journal-tabs">
+    <button wx:for="{{modes}}" wx:key="id" data-mode="{{item.id}}" bindtap="journalTab"
+      class="journal-tab {{journalMode===item.id?'tab-active':''}}">{{item.name}}</button>
+  </view>
+
+  <view class="panel" wx:if="{{journalMode==='calendar' || journalMode==='stats'}}">
+    <view class="between month-navigation">
+      <button class="month-step" disabled="{{journal.prev===null}}" data-day="{{journal.prev}}" bindtap="selectDay" aria-label="上月">‹</button>
+      <picker mode="date" fields="month" value="{{journal.monthKey}}" start="{{journal.firstMonth}}" end="{{today}}" bindchange="pickMonth">
+        <view class="month-title">{{journal.title}} ▾</view>
+      </picker>
+      <button class="month-step" disabled="{{journal.next===null}}" data-day="{{journal.next}}" bindtap="selectDay" aria-label="下月">›</button>
+      <button class="month-today" bindtap="selectDay" data-reset="{{true}}">今天</button>
+    </view>
+    <view class="figures">
+      <view><text>+{{journal.month.xp}}</text>当月修为</view>
+      <view><text>{{journal.month.activeDays}}</text>修炼天数</view>
+      <view><text>{{journal.month.valid}}</text>按时完成</view>
+      <view><text>{{journal.month.checkins}}</text>签到天数</view>
+    </view>
+    <block wx:if="{{journalMode==='calendar'}}">
+      <view class="calendar">
+        <view wx:for="{{weekdays}}" wx:key="*this" class="calendar-cell weekday">{{item}}</view>
+        <view wx:for="{{journal.days}}" wx:key="id" class="calendar-cell">
+          <button wx:if="{{item.label}}" data-day="{{item.day}}" bindtap="selectDay" disabled="{{item.future}}"
+            class="calendar-date {{item.valid?'practiced':''}} {{item.today?'is-today':''}} {{item.selected?'picked':''}}">
+            <view>{{item.label}}</view>
+            <view class="marks">
+              <view wx:if="{{item.signed}}" class="check-mark"></view>
+              <view wx:if="{{item.encounter==='pending'}}" class="story-mark"></view>
+              <view wx:if="{{item.late}}" class="late-mark"></view>
+            </view>
+          </button>
+        </view>
+      </view>
+      <view class="key-row small">
+        <view><view class="day-mark"></view>修炼</view><view><view class="check-mark"></view>签到</view>
+        <view><view class="story-mark"></view>待选奇遇</view><view><view class="late-mark"></view>逾期</view>
+      </view>
+    </block>
+    <view wx:else class="small muted">按时完成重大事件 {{journal.month.major}} 次 · 逾期 {{journal.month.late}} 次 · 最长连续 {{journal.month.best}} 天</view>
+  </view>
+
+  <block wx:if="{{journalMode==='stats'}}">
+    <view class="panel">
+      <view class="between"><text class="section">当月功法</text><text class="muted small">按时完成次数占比</text></view>
+      <view class="empty muted" wx:if="{{!journal.month.valid}}">当月还没有按时完成的任务。</view>
+      <view class="practice-stat" wx:for="{{journal.practices}}" wx:key="id">
+        <view class="between"><text>{{item.name}}</text><text class="small muted">{{item.count}} 次 · +{{item.xp}} 修为 · {{item.percent}}%</text></view>
+        <view class="track"><view class="fill" style="background:{{item.color}};width:{{item.percent}}%"></view></view>
+      </view>
+    </view>
+    <view class="panel">
+      <view class="section">累计历练</view>
+      <view class="figures">
+        <view><text>{{journal.total.xp}}</text>总修为</view>
+        <view><text>{{journal.total.activeDays}}</text>修炼天数</view>
+        <view><text>{{journal.total.valid}}</text>按时完成</view>
+        <view><text>{{journal.total.checkins}}</text>签到天数</view>
+      </view>
+      <view class="small muted">按时完成重大事件 {{journal.total.major}} 次 · 逾期 {{journal.total.late}} 次 · 最长连续 {{journal.total.best}} 天</view>
+    </view>
+    <view class="small muted">每天至少按时完成一项任务就算修炼一天，达到奖励上限后仍计入。逾期补记按实际记录日统计。</view>
+  </block>
+
+  <view class="panel story-panel" wx:if="{{(journalMode==='calendar'||journalMode==='book') && story}}">
+    <view class="between">
+      <view class="story-heading">
+        <view class="seal-mark" style="color:{{story.color}}">{{story.mark}}</view>
+        <view><view class="story-name">{{story.name}}</view><view class="small muted">{{story.date}} · {{story.done?'已回应':'待回应'}}</view></view>
+      </view>
+      <button wx:if="{{journalMode==='book' && journal.date!==today}}" class="guide-link" data-reset="{{true}}" bindtap="selectDay">回到今天</button>
+      <text wx:else class="small muted">每日奇遇</text>
+    </view>
+    <view class="story-text">{{story.intro}}</view>
+    <block wx:if="{{story.done}}">
+      <view wx:if="{{journalMode==='book' && storyScene}}" class="story-scene">
+        <spirit-scene scene="{{storyScene}}"></spirit-scene>
+      </view>
+      <view class="story-ending">
+        <view class="small">{{story.picked}} · {{story.traitName}} +1</view>
+        <view>{{story.ending}}</view>
+      </view>
+      <view class="between"><text class="small reward">信物 · {{story.charm}}</text>
+        <button wx:if="{{journal.date===today}}" data-tab="fish" bindtap="changeTab" class="guide-link">回去看灵鱼 〉</button>
+        <button wx:else data-mode="{{journalMode==='book'?'calendar':'book'}}" bindtap="journalTab" class="guide-link">{{journalMode==='book'?'查看当日记录':'查看奇遇簿'}} 〉</button>
+      </view>
+    </block>
+    <block wx:else>
+      <view class="between">
+        <button wx:for="{{story.choices}}" wx:key="label" class="story-choice" data-choice="{{index}}"
+          data-day="{{story.day}}" bindtap="chooseStory" disabled="{{working || loading}}">
+          <view>{{item.label}}</view><view class="small">{{item.traitName}} +1</view>
+        </button>
+      </view>
+      <view class="small muted">每个修炼日只能选一次，选择后会记入奇遇簿。</view>
+    </block>
+  </view>
+  <view wx:if="{{journalMode==='calendar'}}" class="panel">
+    <view class="between"><text class="section">{{journal.date}}</text><text class="small muted">{{journal.detail.signed?'已签到 · ':''}}修为 +{{journal.detail.xp}}</text></view>
+    <view wx:if="{{!journal.detail.totalRows}}" class="empty muted">当天没有任务完成记录。</view>
+    <view wx:for="{{journal.detail.rows}}" wx:key="id" class="between line">
+      <view class="flex">
+        <view>{{item.title}}</view>
+        <view class="small muted">{{item.when}} · {{item.practice}} · {{item.kind}}</view>
+        <view wx:if="{{item.planned!==journal.date}}" class="small muted">原计划 {{item.planned}}</view>
+      </view>
+      <text class="reward small">{{item.reward}}</text>
+    </view>
+    <view class="between pager" wx:if="{{journal.detail.pages>1}}">
+      <button data-list="records" data-step="-1" bindtap="turnPage" disabled="{{journal.detail.page===1}}">上一页</button>
+      <text>{{journal.detail.page}} / {{journal.detail.pages}}</text>
+      <button data-list="records" data-step="1" bindtap="turnPage" disabled="{{journal.detail.page===journal.detail.pages}}">下一页</button>
+    </view>
+  </view>
+
+  <block wx:if="{{journalMode==='book'}}">
+    <view wx:if="{{!story}}" class="panel">
+      <view class="section">今日奇遇</view>
+      <view class="muted">按时完成一项任务，灵鱼就会带来一个故事。</view>
+      <button class="primary" data-tab="tasks" data-today="{{true}}" bindtap="changeTab">去修炼</button>
+    </view>
+    <view class="panel">
+      <view class="between"><text class="section">信物收藏</text><text class="phase">{{book.count}} / {{book.items.length}}</text></view>
+      <view class="charms">
+        <button wx:for="{{book.items}}" wx:key="id" class="charm" bindtap="openStory" disabled="{{!item.unlocked}}" data-day="{{item.day}}">
+          <view class="seal-mark" style="color:{{item.color}}">{{item.unlocked?item.mark:'？'}}</view>
+          <view>{{item.unlocked?item.charm:'未遇见'}}</view>
+          <view class="small muted">{{item.unlocked?item.count+' 次':'·'}}</view>
+        </button>
+      </view>
+      <view class="small muted">点选信物可回看最近一次结局。灵鱼主页展示今日信物，往日故事可从日历回看。</view>
+    </view>
+    <view class="panel" wx:if="{{book.pendingCount}}">
+      <view class="between"><view class="section">待回应</view><text class="small muted">共 {{book.pendingCount}} 天</text></view>
+      <button class="pending-row" wx:for="{{book.pending}}" wx:key="day" bindtap="openStory" data-day="{{item.day}}">
+        <text>{{item.name}}</text><text class="small muted">{{item.date}}　〉</text>
+      </button>
+      <view class="between pager" wx:if="{{book.pages>1}}">
+        <button data-list="book" data-step="-1" bindtap="turnPage" disabled="{{book.page===1}}">上一页</button>
+        <text>{{book.page}} / {{book.pages}}</text>
+        <button data-list="book" data-step="1" bindtap="turnPage" disabled="{{book.page===book.pages}}">下一页</button>
+      </view>
+    </view>
+    <view class="panel">
+      <view class="between"><view class="section">灵鱼性情</view><text class="phase">{{pet.traitName}} · {{pet.moodName}}</text></view>
+      <view class="between line small {{item.id===pet.trait?'reward':'muted'}}" wx:for="{{pet.scores}}" wx:key="id">
+        <text>{{item.name}}</text><text>{{item.practice}} {{item.mastery}} + 奇遇 {{item.decisions}}</text><text>{{item.total}} 点</text>
+      </view>
+      <view class="small muted">最高分决定性格，同分时按档案的固定顺序选取。签到和修炼会改变当天的心情，休息日不扣修为。</view>
+    </view>
+  </block>
+  <view wx:if="{{journalMode==='logs'}}" class="panel">
+    <view class="section">历练记录 · 最近 80 条</view>
+    <view wx:if="{{!logs.length}}" class="empty muted">尚无完成记录。</view>
+    <view wx:for="{{logs}}" wx:key="id" class="between line">
+      <view class="flex"><view>{{item.title}}</view><view class="small muted">{{item.date}} · {{item.kind}}</view></view>
+      <text class="reward">{{item.reward}}</text>
+    </view>
+    <button bindtap="exportData">导出完整档案</button>
+  </view>
+</view>

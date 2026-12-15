@@ -1,6 +1,27 @@
 # LEVI · 灵境 — 微信小程序 + BLE 联网养成原型
 
-本分支基于 `codex/xiuxian-spirit-evolution` 的 `5d1065d`。小程序新增洞府、每日签到、成就和投珠互动。修为规则、BLE 协议和 ESP32 固件沿用上一版。之前的手机与设备实测进度见 [联调记录](docs/codex-verification-results.md)。本版动画和触控仍待微信真机验证。
+本分支基于 `codex/xiuxian-abode-and-companion` 的 `2f9b3cd`。小程序新增灵鱼性格与心情、每日奇遇、成长日历和修炼统计。原有修为规则、BLE 协议和 ESP32 固件保持不变。历史实测进度见 [联调记录](docs/codex-verification-results.md)。新增页面与动画仍待微信真机验证。
+
+## 查看成长和奇遇
+
+1. 在「修炼」按时完成一项任务，点「灵鱼带回了今日奇遇」或从「灵鱼」页进入奇遇簿。每天最多解锁一个故事，按档案 ID 和档案日期确定。重开、换功法和换洞府都不会重抽。
+2. 两个选项有不同结局，点选后对应的性格加 1。每个修炼日仅能选择一次。选择不会增加修为、灵露或功法熟练度，也不会推进突破挑战。达奖励上限后按时完成任务仍可解锁，签到和逾期补记不能单独解锁。
+3. 在「历练 → 奇遇簿」查看八种信物，从「待回应」补看往日故事。点已收集的信物，可以回看它最近一次出现时的结局。主页只展示今天的信物，补看往日故事不会替换它。
+4. 「历练 → 成长日历」支持翻月和点选日期，点月份标题可直接选月。每周从周一开始。按实际记录日期显示任务、修为、签到和奇遇，逾期补记另列原计划日期。日历不会改动「修炼」页选中的任务日期。
+5. 「历练 → 修炼统计」按月和累计统计修为、按时任务、重大事件、逾期、签到、修炼天数及最长连续修炼天数。每日至少一项按时任务算一个修炼日。功法占比按当月按时完成的任务数计算。「最近记录」保留最近 80 条记录和导出入口，统计和日历使用全部记录。
+
+### 灵鱼性情
+
+五大功法的熟练度依次影响活泼、好奇、沉稳、悠然和亲人五种性格。各项熟练度与奇遇选择的性格分相加，最高的一项决定游动节奏。同分时按档案固定顺序选取。主修切换不会改变已有分数。
+
+| 当天状态（从上往下取首个满足项） | 心情 | 表现 |
+| --- | --- | --- |
+| 按时完成至少 3 项 | 神采奕奕 | 星冠 |
+| 按时完成至少 2 项、按时完成重大事件或已回应当天奇遇 | 雀跃 | 爱心 |
+| 已签到或按时完成 1 项 | 愉快 | 一串气泡 |
+| 其他 | 平静 | 单个气泡 |
+
+旧档案可直接使用。首次回应后才新增可选的 `encounters` 记录，备份包含奇遇日期、选择、版本和时间。请用本版或兼容的更新版本恢复新版备份。已认证设备仍按版本同步，20 字节快照不包含性情和信物。云端模式需同时更新 `wechat/cloudfunctions/cultivation/` 与小程序，默认本地模式可直接体验。
 
 ## 洞府和灵露
 
@@ -66,7 +87,7 @@
 ```sh
 node wechat/tests/engine.test.js
 node wechat/tests/wire.test.js
-node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js wechat/tests/spirit.test.js wechat/tests/art.test.js wechat/tests/abode.test.js wechat/tests/landscape.test.js
+node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js wechat/tests/spirit.test.js wechat/tests/art.test.js wechat/tests/abode.test.js wechat/tests/landscape.test.js wechat/tests/companion.test.js wechat/tests/encounter.test.js wechat/tests/journal.test.js
 python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
 python -m unittest discover -s prototypes -p 'test_*.py' -v
 ```

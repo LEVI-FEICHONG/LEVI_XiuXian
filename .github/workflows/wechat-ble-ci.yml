@@ -1,7 +1,7 @@
 name: WeChat BLE prototype checks
 on:
   push:
-    branches: ['chatgpt/wechat-ble-mvp', 'codex/wechat-ble-verification', 'codex/xiuxian-daily-tasks-and-recovery', 'codex/xiuxian-spirit-evolution', 'codex/xiuxian-abode-and-companion']
+    branches: ['chatgpt/wechat-ble-mvp', 'codex/wechat-ble-verification', 'codex/xiuxian-daily-tasks-and-recovery', 'codex/xiuxian-spirit-evolution', 'codex/xiuxian-abode-and-companion', 'codex/xiuxian-growth-journal']
   pull_request:
     paths:
       - 'wechat/**'
@@ -27,7 +27,7 @@ jobs:
           cmp wechat/miniprogram/lib/engine.js wechat/cloudfunctions/cultivation/engine.js
       - run: node wechat/tests/engine.test.js
       - run: node wechat/tests/wire.test.js
-      - run: node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js wechat/tests/spirit.test.js wechat/tests/art.test.js wechat/tests/abode.test.js wechat/tests/landscape.test.js
+      - run: node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js wechat/tests/spirit.test.js wechat/tests/art.test.js wechat/tests/abode.test.js wechat/tests/landscape.test.js wechat/tests/companion.test.js wechat/tests/encounter.test.js wechat/tests/journal.test.js
       - run: python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
       - run: python -m unittest discover -s prototypes -p 'test_*.py' -v
       - run: python -m compileall -q firmware/ble_mvp

@@ -1,0 +1,47 @@
+.pet-line{font-size:24rpx;margin-top:12rpx;color:#b9ddd8}
+.pet-line .guide-link{font-size:25rpx;white-space:nowrap;color:#ffda91}
+.story-notice{font-size:27rpx;margin:0 0 22rpx;line-height:2.7;background:#31302b;color:#ffe4ac;border:1rpx solid #746446}
+.journal-tabs,.calendar,.figures,.marks,.key-row,.key-row>view,.story-heading,.charms,.pending-row{display:flex;align-items:center}
+.journal-tabs{padding:6rpx 4rpx;background:#081a29;border:1rpx solid #244358;border-radius:20rpx;margin-bottom:22rpx}
+.journal-tab{width:25%;background:transparent;color:#a3b9c8;font-size:26rpx;line-height:2.65;margin:0;padding:0}
+.journal-tab.tab-active{background:#154140;color:#a4eadb;font-weight:600}
+.month-navigation button,.pager button{padding:0;margin:0;font-size:26rpx;line-height:60rpx}
+.month-navigation .month-step{width:66rpx;font-size:40rpx;font-family:serif}
+.month-navigation .month-today{width:110rpx;border:1rpx solid #346463;color:#a2e1d7;background:transparent}
+.month-title,.story-name,.seal-mark,.figures text{font-family:"Songti SC","STSong",serif}
+.month-title{font-size:32rpx;color:#ffe5ad;white-space:nowrap}
+.figures{justify-content:space-between;text-align:center;margin:24rpx -12rpx;color:#a3c2c8;font-size:23rpx}
+.figures>view{width:25%}
+.figures text{display:block;font-size:36rpx;color:#f4e6c7;font-weight:bold;line-height:1.45}
+.calendar{flex-wrap:wrap;margin:0 -10rpx}
+.calendar-cell{width:14.2857%;text-align:center;box-sizing:border-box;padding:4rpx;height:82rpx}
+.weekday{height:54rpx;line-height:46rpx;font-size:24rpx;color:#94afbc}
+.calendar-date{padding:0;margin:0;line-height:46rpx;height:74rpx;border:2rpx solid transparent;font-size:26rpx;background:#0a1c2a;border-radius:13rpx}
+.calendar-date.practiced{color:#aff8de;background:#164c49}
+.calendar-date.is-today{border-color:#62bfb3}
+.calendar-date.picked{color:#ffe7ae;border-color:#ebc87d;background:#354035}
+.calendar-date[disabled]{opacity:.45;background:transparent}
+.marks{height:14rpx;justify-content:center;gap:6rpx}
+.check-mark,.story-mark,.late-mark,.day-mark{width:10rpx;height:10rpx;flex-shrink:0}
+.check-mark{border-radius:50%;background:#79d6d9}
+.story-mark{transform:rotate(45deg);background:#f5cc70}
+.late-mark{background:#f29b81;height:4rpx}
+.day-mark{background:#246863;width:18rpx;height:18rpx;border-radius:4rpx}
+.key-row{color:#a7c2ca;justify-content:space-around;margin-top:20rpx}
+.key-row>view,.story-heading{gap:12rpx}
+.practice-stat{margin-top:22rpx}
+.story-panel{background:linear-gradient(145deg,#142e3d,#0d202f);border-color:#486058}
+.seal-mark{border:2rpx solid currentColor;border-radius:50%;width:68rpx;height:68rpx;line-height:68rpx;font-size:34rpx;text-align:center;background:#0c1d2d}
+.story-name{color:#ffedc6;font-size:34rpx;letter-spacing:3rpx}
+.story-text{color:#dae5e7;font-size:28rpx;line-height:1.85;margin:22rpx 0}
+.story-scene{overflow:hidden;border-radius:14rpx;margin-bottom:16rpx}
+.story-choice{width:49%;padding:14rpx 0;line-height:1.6;margin:0 0 14rpx;background:#173b3f;border:1rpx solid #3c706a;color:#fff1d6}
+.story-choice .small{color:#89ded0}
+.story-ending{line-height:1.75;padding:18rpx 22rpx;border-left:4rpx solid #bd9b5a;color:#ffe7b9;background:#0b1b2a;margin-bottom:10rpx}
+.story-ending .small{color:#bed0d3;margin-bottom:10rpx}
+.charms{flex-wrap:wrap;justify-content:space-between;margin:22rpx 0 10rpx}
+.charm{width:23%;padding:16rpx 0 10rpx;margin:0 0 16rpx;background:#0b1d2c;line-height:1.5;font-size:25rpx}
+.charm .seal-mark{margin:0 auto 12rpx}
+.pending-row{width:100%;justify-content:space-between;font-size:27rpx;padding:5rpx 0;background:transparent;border-radius:0;margin:0;border-bottom:1rpx solid #294151}
+.pager{margin-top:18rpx;color:#aec3cb;font-size:25rpx}
+.pager button{padding:0 26rpx}
