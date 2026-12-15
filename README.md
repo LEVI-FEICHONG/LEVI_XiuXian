@@ -1,7 +1,15 @@
 # LEVI · 灵境 — 微信小程序 + BLE 联网养成原型
 
-当前分支：`chatgpt/wechat-ble-mvp`。开发目标是先完成可联调代码，再统一进行微信与实机验证。
-本分支由 V0.3 长期养成设计演进，未改变 main、现有板上固件或用户真实存档。并非已上线微信小程序。
+本分支基于 `codex/wechat-ble-verification` 的 `91f7ae4`，继续开发单人养成原型。手机与设备的实测进度见 [联调记录](docs/codex-verification-results.md)。本次改动不需要更换开机固件。
+
+## 日常使用和换机
+
+- 小程序按建档时的时区计算日期。前台跨日或重新打开后，默认任务列表和新建日期会切到今天，手选历史日期及未来计划保留。点首页「开始今日修炼」可直接回到今天。
+- 「修炼」页最多同时启用 250 个计划。一次性计划完成后也可以手动停用。停用立即释放名额，已结算的记录、修为和挑战进度保留。历史数据仍占用存储空间。
+- 换机前在旧手机的「设备 → 我的档案 → 导出档案」复制本地档案，私下保存完整文本。备份包含任务和历练记录，不含设备密钥。
+- 在新手机第一次打开小程序后，先复制备份全文，再点「设备 → 我的档案 → 从剪贴板恢复本地档案」。核对档案 ID、版本、修为和记录数后确认。确认恢复成功后再连接原设备并手动同步。
+- 恢复入口只对全新的本地空档开放。请在创建计划、切换功法或同步设备之前恢复。已记录首次设备同步的空档也受保护。恢复不合并两个档案，不修改云端或设备绑定。导出文本无法证明来源，本地和云端的旧导出格式相同，请只用自己的本地备份。云端用户用原账号读取云档。
+- 如果设备的存档更新，请从原手机重新导出最新版。若实体屏背光亮但没有画面，按 [白屏和色带检查](docs/lcd-check.md) 单独验证显示。
 
 ## 已实现的首版范围
 
@@ -18,9 +26,9 @@
 | wechat/project.config.json | 微信开发者工具项目入口 |
 | wechat/miniprogram | 前端页面、养成引擎、存储、BLE 客户端 |
 | wechat/cloudfunctions/cultivation | 可选云端权威结算函数 |
-| wechat/tests | 规则与协议测试、跨语言测试向量 |
-| firmware/ble_mvp | ESP32 BLE 接收、缓存、独立显示演示及测试 |
-| docs/wechat-ble-integration.md | 部署、协议与实机验收 |
+| wechat/tests | 规则、页面、备份、蓝牙和云函数测试 |
+| firmware/ble_mvp | ESP32 BLE 接收、存档、实体显示及诊断 |
+| docs/wechat-ble-integration.md | 初版联调方案和 CF1 协议 |
 | design/cultivation-v03.json | 原始长期玩法设计数据 |
 
 ## 电脑端测试（不接硬件）
@@ -30,8 +38,9 @@
 ```sh
 node wechat/tests/engine.test.js
 node wechat/tests/wire.test.js
-node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js
+node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js
 python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
+python -m unittest discover -s prototypes -p 'test_*.py' -v
 ```
 
 联调分支的复测结果、实机步骤和回退方式见 [微信蓝牙联调记录](docs/codex-verification-results.md)。已实测的 V0.1 源码保存在 `firmware/legacy_v01/`，默认 BLE 开机入口为 `firmware/ble_mvp/main.py`，手动显示入口为 `firmware/ble_mvp/fish_live.py`。
@@ -40,4 +49,4 @@ python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
 
 安装微信开发者工具，导入本仓库的 `wechat/` 目录（不是整个仓库或 miniprogram 子目录）。项目内 AppID 是 touristappid 占位，开发者工具支持的测试方式以实际账号为准；真机预览及云开发须配置真实 AppID 和权限。默认 `wechat/miniprogram/config.js` 的 cloudEnv 为空，本地测试即可使用所有核心养成功能。蓝牙必须用手机微信真机测试，不依赖桌面模拟器成功连接硬件。
 
-实际云环境、AppID、蓝牙权限及设备密钥均未配置。详细操作见联调文档。
+仓库不包含实际云环境、AppID 或设备密钥。新板运行开机程序还需要已有的 `display_test.py`、`fish_animation_test.py` 和独立初始化的设备密钥。具体文件与保留旧存档的方法见 [联调记录](docs/codex-verification-results.md)。
