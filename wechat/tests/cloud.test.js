@@ -141,3 +141,31 @@ test('cloud encounter choices require an eligible log and commit exactly once',a
   assert.equal(retry.result.code,'duplicate');
   assert.deepEqual(retry.state,first.state);
 });
+
+test('cloud equipment purchases and renames cannot use client balances or overwrite another client',async t=>{
+  const {main,failNextTransaction}=fakeCloud(t);
+  t.mock.timers.enable({apis:['Date'],now:Date.parse('2026-12-16T09:00:00+08:00')});
+  const run=(expectedRev,action)=>main({op:'action',expectedRev,action});
+  const buy={type:'equip',id:1,stones:999,cost:0,owned:[1]};
+  const rename={type:'rename',name:' 流光 '};
+  await main(get);
+  assert.equal((await run(0,buy)).ok,false);
+  await run(0,{type:'create',title:'读书',repeat:'once',category:1,kind:'normal',
+    due:1440,start:'2026-12-16'});
+  const earned=await run(1,{type:'complete',taskId:'t1',date:'2026-12-16'});
+  failNextTransaction();
+  assert.equal((await run(2,buy)).ok,false);
+  assert.deepEqual((await main(get)).state,earned.state);
+  const paid=await run(2,buy);
+  assert.equal(paid.ok,true);
+  assert.equal(paid.state.xp,1);
+  assert.deepEqual(paid.state.gear,{name:'',owned:[1],equipped:1});
+  assert.equal((await run(2,rename)).ok,false);
+  assert.equal((await run(3,buy)).result.code,'duplicate');
+  const named=await run(3,rename);
+  assert.deepEqual(named.state.gear,{name:'流光',owned:[1],equipped:1});
+  const stale=await run(3,{type:'equip',id:0});
+  assert.equal(stale.ok,false);
+  assert.deepEqual(stale.state,named.state);
+  assert.deepEqual((await main(get)).state,named.state);
+});

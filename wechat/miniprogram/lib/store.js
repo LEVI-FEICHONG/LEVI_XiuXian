@@ -6,9 +6,9 @@ const cloud=!!config.cloudEnv;
 function newId(){let s='';for(let i=0;i<4;i++)s+=Math.floor(Math.random()*65536).toString(16).padStart(4,'0');return s==='0000000000000000'?'0000000000000001':s;}
 function validate(s){
   if(!s||s.schema!==1||s.ruleset!==3||!Array.isArray(s.tasks)||!Array.isArray(s.log)||!Array.isArray(s.mastery)||s.mastery.length!==5||!Number.isSafeInteger(s.rev)||!Number.isSafeInteger(s.xp)||!Number.isSafeInteger(s.realm)||s.realm<0||s.realm>7||typeof s.id!=='string')throw Error('档案损坏或版本不支持，请先备份，未重置');
-  if(s.abode!==undefined||s.encounters!==undefined){
+  if(s.abode!==undefined||s.encounters!==undefined||s.gear!==undefined){
     try{require('./backup').validateTimeline(s);}
-    catch(e){throw Error('洞府或奇遇记录异常，请先备份，未重置');}
+    catch(e){throw Error('洞府、奇遇或灵鱼记录异常，请先备份，未重置');}
   }
   return s;
 }
@@ -46,6 +46,8 @@ async function apply(old,action){
   }
   const saved=currentLocal(old);
   const r=E.transition(saved,action,Date.now());
+  // 旧档首次取名或购入法宝会启用额外的读档校验，写入前先保证能重新打开。
+  if(!saved.gear&&r.state.gear)validate(r.state);
   if(r.state!==saved)persist(r.state);
   return r;
 }

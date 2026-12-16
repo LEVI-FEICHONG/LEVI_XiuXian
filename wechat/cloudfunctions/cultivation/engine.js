@@ -146,6 +146,61 @@ function makeEngine(){
     const state={...old,abode:next,rev:old.rev+1,lastTime:now};
     return {state,result:{code:a.type,reward:0,dew}};
   }
+  // 旧档的累计修为同样计入灵石。已购法宝是唯一的扣款凭据，编号和价格须保持稳定。
+  const artifacts=[
+    {id:1,name:'环月佩',cost:1,hint:'弯月环绕'},
+    {id:2,name:'祥云绶',cost:5,hint:'彩绶拖尾'},
+    {id:3,name:'琉璃灯',cost:12,hint:'琉璃灯随行'},
+    {id:4,name:'星罗盘',cost:24,hint:'星盘转动'},
+    {id:5,name:'金莲法环',cost:50,hint:'金莲法阵'}
+  ];
+  function emptyGear(){return {name:'',owned:[],equipped:0};}
+  function treasury(s){
+    const {name,owned,equipped}=s.gear||emptyGear();
+    const items=artifacts.map(item=>({...item,owned:owned.includes(item.id),equipped:equipped===item.id}));
+    let stones=s.xp;
+    for(const item of items)if(item.owned)stones-=item.cost;
+    return {name,stones,earned:s.xp,equipped,items};
+  }
+  // 按码点计数，让手机和云端识别相同的扩展汉字，不依赖运行时的 Unicode 属性正则。
+  const extraHan=[
+    [0x20000,0x2a6df],[0x2a700,0x2b81d],[0x2b820,0x2cead],[0x2ceb0,0x2ebe0],
+    [0x2ebf0,0x2ee5d],[0x30000,0x3134a],[0x31350,0x33479]
+  ];
+  function validName(name){
+    if(typeof name!=='string'||!name||name.length>16||/^·+$/.test(name))return false;
+    const chars=Array.from(name);
+    return chars.length<=8&&chars.every(c=>{
+      if(/^[A-Za-z0-9·〇\u3400-\u4dbf\u4e00-\u9fff]$/.test(c))return true;
+      const n=c.codePointAt(0);
+      return extraHan.some(([from,to])=>n>=from&&n<=to);
+    });
+  }
+  function customize(old,a,now){
+    const gear=old.gear?copy(old.gear):emptyGear();
+    const duplicate={state:old,result:{code:'duplicate',reward:0}};
+    let stones=0;
+    if(a.type==='rename'){
+      const name=typeof a.name==='string'?a.name.trim():'';
+      requireOk(validName(name),'名字限 1–8 个汉字、字母、数字或间隔号，不能全是间隔号');
+      if(name===gear.name)return duplicate;
+      gear.name=name;
+    }else{
+      if(a.id===gear.equipped)return duplicate;
+      if(a.id!==0){
+        const view=treasury(old),item=view.items.find(v=>v.id===a.id);
+        requireOk(item,'未知法宝');
+        if(!item.owned){
+          requireOk(view.stones>=item.cost,'灵石不足');
+          gear.owned.push(item.id);
+          stones=-item.cost;
+        }
+      }
+      gear.equipped=a.id;
+    }
+    const state={...old,gear,rev:old.rev+1,lastTime:now};
+    return {state,result:{code:a.type,reward:0,stones}};
+  }
   function transition(old,a,now){
     requireOk(old&&old.schema===1&&old.ruleset===3,"档案版本不支持");
     requireOk(a&&typeof a.type==="string"&&int(now,0,8640000000000000-86400000),"操作错误");
@@ -153,6 +208,7 @@ function makeEngine(){
     requireOk(old.rev<MAX,"档案版本已达上限");
     if(a.type==='encounter')return encounter(old,a,now);
     if(['checkin','claim','home'].includes(a.type))return visit(old,a,now);
+    if(a.type==='rename'||a.type==='equip')return customize(old,a,now);
     const s=copy(old), today=localDay(now,s.offset);
     if(a.type==="complete"){
       const t=s.tasks.find(x=>x.id===a.taskId),d=parseDay(a.date);
@@ -202,6 +258,6 @@ function makeEngine(){
     const count=s.mastery[s.practice];const tier=count>=30?3:count>=15?2:count>=5?1:0;
     return {id:s.id,rev:s.rev,xp:s.xp,realm:s.realm,realmName:realms[s.realm],phase:phase(s),practice:s.practice,tier,next:s.realm===7?null:thresholds[s.realm+1],challenge:s.challenge?{...s.challenge,name:challengeNames[s.challenge.target],hint:challengeHints[s.challenge.target],metrics:metrics(s)}:null};
   }
-  return {init,transition,summary,abode,encounterIndex,occurrences,localDay,dateText,parseDay,phase,realms,thresholds,practices,challengeNames,challengeHints};
+  return {init,transition,summary,abode,treasury,validName,encounterIndex,occurrences,localDay,dateText,parseDay,phase,realms,thresholds,practices,challengeNames,challengeHints};
 }
 module.exports=makeEngine();

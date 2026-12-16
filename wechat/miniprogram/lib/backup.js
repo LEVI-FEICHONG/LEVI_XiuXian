@@ -67,7 +67,7 @@ function addEncounters(s, events) {
   }
 }
 
-// 读档和恢复都要检查奇遇、签到、建档、任务之间的版本及时间顺序。
+// 读档和恢复都要检查奇遇、签到、法宝与任务之间的版本及时间顺序。
 function validateTimeline(s, events, active) {
   if (!events) {
     active = s.tasks.filter(t => t.archived === null).length;
@@ -82,10 +82,45 @@ function validateTimeline(s, events, active) {
     check(seq === s.rev ? at === s.lastTime : at <= s.lastTime);
     if (i) check(seq > events[i - 1][0] && at >= events[i - 1][1]);
   });
-  return checkAbode(s, events, minRev);
+  const reserved = s.gear === undefined ? null : new Set(events.map(([seq]) => seq));
+  const changes = checkAbode(s, events, minRev, reserved);
+  if (reserved) check(minRev + changes + checkGear(s, reserved) <= s.rev);
+  return changes;
 }
 
-function checkAbode(s, events, minRev) {
+function checkGear(s, reserved) {
+  fields(s.gear, {name:'', owned:[], equipped:0}, false);
+  const {name, owned, equipped} = s.gear;
+  check(Array.isArray(owned) && new Set(owned).size === owned.length);
+  check(name === '' ? owned.length > 0 : E.validName(name));
+  check(equipped === 0 || owned.includes(equipped));
+  const view = E.treasury(s);
+  check(int(view.stones, 0, 0xffffffff));
+  const purchases = owned.map(id => view.items.find(item => item.id === id));
+  check(purchases.every(Boolean));
+
+  // 每次购买都必须在累计修为足够后占用一个空闲版本，卸下或重选也要占一个。
+  let earned = 0, spent = 0, next = 0, seq = 0;
+  function reserve() {
+    do { seq++; } while (seq <= s.rev && reserved.has(seq));
+    check(seq <= s.rev);
+  }
+  for (const e of s.log) {
+    check(e.reward === 0 || (e.valid === true && e.reward === (e.kind === 'major' ? 3 : 1)));
+    earned += e.reward;
+    while (next < purchases.length && spent + purchases[next].cost <= earned) {
+      spent += purchases[next++].cost;
+      seq = Math.max(seq, e.seq);
+      reserve();
+    }
+  }
+  check(earned === s.xp && next === purchases.length);
+  const switched = owned.length && equipped !== owned[owned.length - 1] ? 1 : 0;
+  if (switched) reserve();
+  return owned.length + switched + (name ? 1 : 0);
+}
+
+function checkAbode(s, events, minRev, reserved) {
   const a = s.abode;
   if (a === undefined) return 0;
   fields(a, {days:[], claimed:[], owned:[], home:0}, false);
@@ -112,6 +147,7 @@ function checkAbode(s, events, minRev) {
       index++;
     }
     check(seq < s.rev || (seq === s.rev && day === last));
+    if (reserved) reserved.add(seq);
     seq++;
   }
 
@@ -129,6 +165,7 @@ function validate(s) {
   const model = {...base};
   if (s.abode !== undefined) model.abode = s.abode;
   if (s.encounters !== undefined) model.encounters = s.encounters;
+  if (s.gear !== undefined) model.gear = s.gear;
   fields(s, model, false);
   check(s.schema === base.schema && s.ruleset === base.ruleset && int(s.rev, 0, 0xffffffff));
   check(int(s.realm, 0, E.realms.length - 1) && int(s.practice, 0, E.practices.length - 1));
