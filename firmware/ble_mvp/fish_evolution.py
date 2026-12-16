@@ -246,9 +246,26 @@ def _spark(band, x, y, radius, color):
         band.pixel(x, y, WHITE)
 
 
+def _feed(band, start, age, width, travel):
+    # 第 12 帧接住饵珠。提前算好鱼嘴位置，转身时饵珠仍沿原来的轨迹下落。
+    catch = start + 12 + WAVE[12] * 7 // 100
+    cycle = catch % 200
+    left = cycle >= 100
+    x = 8 + travel * (200 - cycle if left else cycle) // 100
+    inset = 3 if width <= WIDTHS[4] else 8 if width < WIDTHS[7] else 24
+    u = x + (inset - 1 if left else width - inset)
+    mouth = 6 + WAVE[catch & 63] * 2 // 100 + (26 if width <= WIDTHS[4] else 23)
+    v = 4 + (mouth - 4) * age // 12
+    band.fill_rect(u - 2, v - 2, 5, 5, AMBER)
+    band.hline(u - 3, v, 7, AMBER)
+    band.fill_rect(u - 1, v - 1, 3, 3, GOLD)
+    band.pixel(u - 1, v - 1, WHITE)
+    band.pixel(u, v - 3, PEARL)
+
+
 def _play(band, x, y, width, left, age, colors):
-    # 三颗气泡错开上浮，鱼头在动画区两端仍留有 8 像素余量。
-    for delay in (0, 7, 14):
+    # 吃到饵珠后吐出三颗气泡，鱼头在动画区两端仍留有 8 像素余量。
+    for delay in (13, 17, 21):
         t = age - delay
         v = y + 26 - t * 2
         if t < 0 or v < 2:
@@ -278,12 +295,34 @@ def _play(band, x, y, width, left, age, colors):
             u, v = a, b
 
 
+def _skill(band, center, width, age, colors):
+    # 三道灵波沿鱼身向两侧扩散。转身处两边的可用空间不同，分别计算半径。
+    start = width // 2 + 2
+    for delay in (0, 8, 16):
+        t = age - delay
+        if not 0 <= t < 16:
+            continue
+        west = start + (center - start) * t // 15
+        east = start + (WIDTH - 1 - center - start) * t // 15
+        height = 19 + t * 11 // 15
+        color = JADE if t < 4 else colors[2] if t < 10 else colors[1]
+        u, v = center, 32 + height
+        for angle in range(4, 65, 4):
+            a = center + WAVE[angle & 63] * (east if angle <= 32 else west) // 100
+            b = 32 + WAVE[(angle + 16) & 63] * height // 100
+            band.line(u, v, a, b, color)
+            if (angle - t * 4) % 16 == 0 and t < 12:
+                _spark(band, a, b, 2, colors[3])
+            u, v = a, b
+
+
 class Swimmer:
     def __init__(self, state):
         self.form = None
         self.snapshot = None
         self.burst = None
         self.tapped_at = None
+        self.skill_at = None
         self.last_play_pose = 0
         self.update(state)
 
@@ -311,10 +350,11 @@ class Swimmer:
 
     def draw(self, band, frame):
         pose = frame
-        if self.tapped_at is not None:
-            play_age = frame - self.tapped_at
+        started = self.skill_at if self.skill_at is not None else self.tapped_at
+        if started is not None:
+            play_age = frame - started
             if play_age >= 32:
-                self.tapped_at = None
+                self.tapped_at = self.skill_at = None
             else:
                 # 先加速再回到正常游动位置，连续短按时避免倒退。
                 pose = max(self.last_play_pose, frame + WAVE[play_age] * 7 // 100)
@@ -334,7 +374,11 @@ class Swimmer:
             band.blit(strips[i], x + i * 4, y + offset)
 
         if self.tapped_at is not None:
+            if play_age <= 12:
+                _feed(band, self.tapped_at, play_age, width, travel)
             _play(band, x, y, width, left, play_age, self.colors)
+        elif self.skill_at is not None:
+            _skill(band, x + width // 2, width, play_age, self.colors)
         for i in range(self.tier):
             u = 8 + 13 * i
             v = 12 + i * 17 + WAVE[(frame * 2 + i * 19) & 63] * 4 // 100
@@ -379,8 +423,12 @@ def run(benchmark_ms=0, overlay=None):
             swimmer.update(overlay.state)
             overlay.draw(panel)
             panel.set_rows(BAND_TOP, BAND_HEIGHT)
-        if getattr(overlay, 'tapped', False):
+        if getattr(overlay, 'skill', False):
+            swimmer.skill_at = frame_number + 1
+            swimmer.tapped_at = None
+        elif getattr(overlay, 'tapped', False):
             swimmer.tapped_at = frame_number + 1
+            swimmer.skill_at = None
 
         frame_number += 1
         if benchmark_ms:

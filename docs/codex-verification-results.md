@@ -63,8 +63,9 @@
 
 1. 首次检查和备份已完成。再次接板时确认 CH343P 枚举及文件状态，在写入前确认最近的私有备份仍可用。
 2. 本机开发者工具已通过编译。新导入时可选择工作树下的 `wechat/` 目录。若选择仓库根目录，则在本机项目配置中把 `miniprogramRoot` 设为 `wechat/miniprogram/`、`cloudfunctionRoot` 设为 `wechat/cloudfunctions/`。手机预览前保持 `cloudEnv` 为空，并使用独立本地测试档案。
-3. 获得设备写入授权并确认文件名无冲突后，复制 `fish_sync_core.py`、`fish_ble.py`、`fish_live.py` 和 `fish_hud_glyphs.py` 至板上根目录。先核对已有 `display_test.py` 和 `fish_animation_test.py` 与归档版本一致。已有密钥或快照时沿用原绑定。
-4. 上电并等待游鱼动画。按住 BOOT 满 5 秒再松开，然后在手机设备页搜索、连接 LEVI 并同步。手动诊断可在 REPL 运行 `import fish_live; fish_live.run(benchmark_ms=300000)`。
-5. 在串口用 Ctrl+C 结束诊断后软复位。确认上电读回 BLE 存档，未按键时保持不可搜索。长测记录帧数、最长帧间隔、可用堆和复位情况。
+3. 获得设备写入授权并确认文件名无冲突后，复制 `fish_sync_core.py`、`fish_ble.py`、`fish_hud_glyphs.py`、`fish_evolution.py` 和 `fish_live.py` 至板上根目录。先核对已有 `display_test.py` 和 `fish_animation_test.py` 与归档版本一致。已有密钥或快照时沿用原绑定。
+4. 测试独立按键时，断电后按 [接线说明](../README.md#实体屏按键) 接入常开按键。屏幕仍黑时可单独在 MicroPython REPL 执行 `from machine import Pin` 和 `key = Pin(4, Pin.IN, Pin.PULL_UP)`。分别在松开和按住时执行 `key.value()`，应依次读到 1 和 0。如果改过 `PLAY_GPIO`，测试时也要换用对应的引脚号。
+5. 在 BLE 开机模式下，短按外接键应喂食，长按满 1 秒松手应释放灵波。外接键按满 5 秒也不能开启蓝牙。短按 BOOT 无动作，未连接时按住 BOOT 满 5 秒再松开，然后在手机设备页搜索、连接 LEVI 并同步。连接后重复互动，检查修为不变且仍可同步。手动诊断可在 REPL 运行 `import fish_live; fish_live.run(benchmark_ms=300000, boot_button=True)`。
+6. 在串口用 Ctrl+C 结束诊断后软复位。确认上电读回 BLE 存档，未按键时保持不可搜索。长测记录帧数、最长帧间隔、可用堆和复位情况。
 
 V0.1 的「灵鱼」8 点档案与 BLE 的「凡鱼」4 点档案保持独立。

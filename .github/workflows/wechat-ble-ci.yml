@@ -1,7 +1,7 @@
 name: WeChat BLE prototype checks
 on:
   push:
-    branches: ['chatgpt/wechat-ble-mvp', 'codex/wechat-ble-verification', 'codex/xiuxian-daily-tasks-and-recovery', 'codex/xiuxian-spirit-evolution', 'codex/xiuxian-abode-and-companion', 'codex/xiuxian-growth-journal', 'codex/xiuxian-artifacts-and-records']
+    branches: ['chatgpt/wechat-ble-mvp', 'codex/wechat-ble-verification', 'codex/xiuxian-daily-tasks-and-recovery', 'codex/xiuxian-spirit-evolution', 'codex/xiuxian-abode-and-companion', 'codex/xiuxian-growth-journal', 'codex/xiuxian-artifacts-and-records', 'codex/xiuxian-play-button']
   pull_request:
     paths:
       - 'wechat/**'

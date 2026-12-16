@@ -20,8 +20,9 @@ DIM = framebuffer_color(0x29C8)
 HUD_HEIGHT = 72
 DISCOVERY_MS = 60_000
 BUTTON_DEBOUNCE_MS = 30
-BOOT_TAP_MIN_MS = 50
-BOOT_TAP_MAX_MS = 700
+PLAY_GPIO = 4  # 独立常开按键接 GND，设为 None 可禁用。
+PLAY_TAP_MIN_MS = 50
+PLAY_HOLD_MS = 1000
 BOOT_HOLD_MS = 5000
 BLE_HINT_TOP = 294
 BLE_HINT_HEIGHT = 16
@@ -88,14 +89,40 @@ class SnapshotOverlay:
         panel.show_rows(208, HUD_HEIGHT, self.pixels)
 
 
-class BootOverlay(SnapshotOverlay):
-    def __init__(self, peripheral, button):
-        super().__init__(peripheral)
+class Button:
+    """Debounce an active-low key and report its duration once on release."""
+
+    def __init__(self, button):
         self.button = button
         self.raw_button = self.stable_button = button.value()
         self.changed_at = 0
         self.pressed_at = None
-        self.tapped = False
+
+    def released_ms(self, now):
+        level = self.button.value()
+        if level != self.raw_button:
+            self.raw_button = level
+            self.changed_at = now
+            return 0
+        if level == self.stable_button or time.ticks_diff(now, self.changed_at) < BUTTON_DEBOUNCE_MS:
+            return 0
+        self.stable_button = level
+        if not level:
+            self.pressed_at = self.changed_at
+            return 0
+
+        pressed_at, self.pressed_at = self.pressed_at, None
+        if pressed_at is None:  # 上电时已经按住，忽略首次松手。
+            return 0
+        return time.ticks_diff(self.changed_at, pressed_at)
+
+
+class BootOverlay(SnapshotOverlay):
+    def __init__(self, peripheral, button, play_button=None):
+        super().__init__(peripheral)
+        self.button = Button(button)
+        self.play_button = Button(play_button) if play_button is not None else None
+        self.tapped = self.skill = False
         self.search_until = None
         self.hint = 'HOLD BOOT 5S'
         self.drawn_snapshot = None
@@ -106,26 +133,11 @@ class BootOverlay(SnapshotOverlay):
         )
 
     def poll_button(self, now):
-        self.tapped = False
-        level = self.button.value()
-        if level != self.raw_button:
-            self.raw_button = level
-            self.changed_at = now
-            return
-        if level == self.stable_button or time.ticks_diff(now, self.changed_at) < BUTTON_DEBOUNCE_MS:
-            return
-        self.stable_button = level
-        if not level:
-            self.pressed_at = self.changed_at
-            return
-
-        pressed_at, self.pressed_at = self.pressed_at, None
-        if pressed_at is None:  # 上电时已经按住，忽略首次松手。
-            return
-        duration = time.ticks_diff(self.changed_at, pressed_at)
-        if BOOT_TAP_MIN_MS <= duration <= BOOT_TAP_MAX_MS:
-            self.tapped = True
-        elif duration >= BOOT_HOLD_MS and self.peripheral.conn is None:
+        # 两个按键独立计时，喂食和灵波互斥，都只通知动画一帧。
+        duration = self.play_button.released_ms(now) if self.play_button else 0
+        self.tapped = PLAY_TAP_MIN_MS <= duration < PLAY_HOLD_MS
+        self.skill = duration >= PLAY_HOLD_MS
+        if self.button.released_ms(now) >= BOOT_HOLD_MS and self.peripheral.conn is None:
             self.peripheral.advertise()
             self.search_until = time.ticks_add(now, DISCOVERY_MS)
 
@@ -165,7 +177,8 @@ def run(benchmark_ms=0, boot_button=False):
     try:
         if boot_button:
             from machine import Pin
-            overlay = BootOverlay(peripheral, Pin(0, Pin.IN, Pin.PULL_UP))
+            play_button = Pin(PLAY_GPIO, Pin.IN, Pin.PULL_UP) if PLAY_GPIO is not None else None
+            overlay = BootOverlay(peripheral, Pin(0, Pin.IN, Pin.PULL_UP), play_button)
             if overlay.state is not None:
                 print('CYBER FISH: saved BLE xp=%d realm=%d' %
                       (overlay.state['xp'], overlay.state['realm']))
