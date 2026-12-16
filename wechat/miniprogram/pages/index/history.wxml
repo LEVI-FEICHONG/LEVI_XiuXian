@@ -64,6 +64,33 @@
     <view class="small muted">每天至少按时完成一项任务就算修炼一天，达到奖励上限后仍计入。逾期补记按实际记录日统计。</view>
   </block>
 
+  <view class="panel" wx:if="{{journalMode==='ranks' && ranking}}">
+    <view class="between">
+      <text class="section">个人修炼榜</text>
+      <text class="muted small">全部历史 · 前 10 名</text>
+    </view>
+    <view class="journal-tabs rank-tabs">
+      <button wx:for="{{periods}}" wx:key="id" data-period="{{item.id}}" bindtap="rankPeriod"
+        class="journal-tab {{period===item.id?'tab-active':''}}">{{item.name}}</button>
+    </view>
+    <view class="between personal-best">
+      <text>{{period==='day'?'今天':period==='week'?'本周':'本月'}}</text>
+      <block wx:if="{{ranking.current}}">
+        <text>第 {{ranking.current.rank}} / {{ranking.total}} 名</text>
+        <text>+{{ranking.current.xp}} 修为</text>
+      </block>
+      <text wx:else class="small">尚无按时完成的任务</text>
+    </view>
+    <block wx:if="{{ranking.rows.length}}">
+      <view class="rank-line muted"><text>排名</text><text>{{period==='week'?'起始日期':'日期'}}</text><text>按时完成</text><text>修为</text></view>
+      <view wx:for="{{ranking.rows}}" wx:key="rank" class="rank-line {{item.current?'rank-now':''}}">
+        <text class="{{item.rank<=3?'top-three':''}}">{{item.rank}}</text><text>{{item.label}}</text><text>{{item.count}} 次</text><text>+{{item.xp}}</text>
+      </view>
+    </block>
+    <button wx:else class="primary" data-tab="tasks" data-today="{{true}}" bindtap="changeTab">去完成第一次修炼</button>
+    <view class="small muted rank-note">只看自己的记录，按实得修为排名。同分时按时完成次数多的在前，再看日期近的。{{period==='week'?'每周从周一开始。':''}}</view>
+  </view>
+
   <view class="panel story-panel" wx:if="{{(journalMode==='calendar'||journalMode==='book') && story}}">
     <view class="between">
       <view class="story-heading">

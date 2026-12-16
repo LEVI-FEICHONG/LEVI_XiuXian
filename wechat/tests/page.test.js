@@ -587,3 +587,158 @@ test('late pagination and reply taps are ignored after changing journal views',a
   assert.deepEqual(await S.load(),saved);
   assert.equal(page.data.journalMode,'stats');
 });
+
+const shop=tap({tab:'abode',shop:true});
+
+test('naming is free, survives reload and rules out an empty-profile restore',async t=>{
+  const page=await openPage(t,emptyProfile());
+  page.changeTab(shop);
+  assert.equal(page.data.canRestore,true);
+  page.editName({detail:{value:' 望舒 '}});
+  await page.saveName();
+  assert.equal(page.data.treasury.name,'望舒');
+  assert.equal(page.data.nameDraft,'望舒');
+  assert.equal(page.data.canRestore,false);
+  await page.saveName();
+  page.editName({detail:{value:'<鱼>'}});
+  await page.saveName();
+  assert.ok(page.data.error);
+  assert.equal(page.data.treasury.name,'望舒');
+  await page.load();
+  page.changeTab(shop);
+  assert.equal(page.data.nameDraft,'望舒');
+  assert.equal(page.data.treasury.stones,0);
+  assert.equal((await S.load()).rev,1);
+});
+
+test('shop previews and insufficient funds leave the profile and BLE untouched',async t=>{
+  const page=await openPage(t);
+  const saved=await S.load();
+  page.queueSync=()=>assert.fail('a preview must not sync');
+  page.changeTab(tap({tab:'abode'}));
+  page.previewHome(tap({id:2}));
+  page.changeTab(shop);
+  assert.equal(page.data.scene.home,0);
+  page.previewRelic(tap({id:5}));
+  assert.equal(page.data.scene.preview,true);
+  assert.equal(page.data.scene.relic,5);
+  wx.showModal=()=>assert.fail('insufficient funds');
+  await page.useRelic(tap({id:5}));
+  page.changeTab(tap({tab:'fish'}));
+  assert.equal(page.data.scene.preview,false);
+  assert.equal(page.data.scene.relic,0);
+  assert.deepEqual(await S.load(),saved);
+});
+
+test('buying once, unequipping and equipping again do not consume cultivation, dew or charms',async t=>{
+  const page=await openPage(t);
+  await page.complete(tap({id:'t1',date:page.data.today}));
+  await page.action({type:'encounter',day:E.parseDay(page.data.today),choice:0});
+  await page.action({type:'checkin'});
+  const saved=await S.load();
+  const charm=page.data.scene.charm;
+  const first=tap({id:1});
+  page.changeTab(shop);
+  page.previewRelic(first);
+  wx.showModal=options=>options.success({confirm:false});
+  await page.useRelic(first);
+  assert.deepEqual(await S.load(),saved);
+  let prompts=0;
+  wx.showModal=options=>{prompts++;options.success({confirm:true});};
+  await Promise.all([page.useRelic(first),page.useRelic(first)]);
+  await page.useRelic(first);
+  assert.equal(page.data.treasury.stones,0);
+  assert.equal(page.data.abode.dew,1);
+  assert.equal(page.data.summary.xp,1);
+  assert.equal(page.data.scene.charm,charm);
+  assert.equal(page.data.scene.preview,false);
+  assert.equal(page.data.worn.id,1);
+  await page.useRelic(tap({id:0}));
+  assert.equal(page.data.scene.relic,0);
+  assert.equal(page.data.worn,null);
+  page.previewRelic(first);
+  await page.useRelic(first);
+  assert.equal(prompts,1);
+  page.changeTab(tap({tab:'fish'}));
+  page.inspectRealm(tap({realm:7}));
+  assert.equal(page.data.scene.relic,0);
+  page.returnToFish();
+  assert.equal(page.data.scene.relic,1);
+  await page.load();
+  assert.equal(page.data.scene.relic,1);
+  assert.equal((await S.load()).rev,saved.rev+3);
+});
+
+test('a stale modal or failed storage write cannot equip a trial or charge stones',async t=>{
+  const page=await openPage(t);
+  await page.complete(tap({id:'t1',date:page.data.today}));
+  const saved=await S.load(),first=tap({id:1});
+  page.changeTab(shop);
+  for(const leave of [()=>page.previewRelic(tap({id:2})),()=>page.changeTab(tap({tab:'abode'})),()=>page.onHide()]){
+    page.previewRelic(first);
+    let answer;
+    wx.showModal=options=>{answer=options.success;};
+    const pending=page.useRelic(first);
+    leave();
+    page.onShow();
+    page.changeTab(shop);
+    page.previewRelic(first);
+    answer({confirm:true});
+    await pending;
+    assert.deepEqual(await S.load(),saved);
+  }
+  wx.showModal=options=>options.success({confirm:true});
+  wx.setStorageSync=()=>{throw Error('quota');};
+  await page.useRelic(first);
+  assert.equal(page.data.treasury.stones,1);
+  assert.equal(page.data.worn,null);
+  assert.equal(page.data.scene.preview,true);
+  assert.deepEqual(await S.load(),saved);
+});
+
+test('personal records follow midnight and the start of the week without changing selected dates or syncing',async t=>{
+  const page=await openPage(t);
+  await page.complete(tap({id:'t1',date:page.data.today}));
+  const saved=await S.load();
+  page.queueSync=()=>assert.fail('reading personal records cannot sync');
+  page.changeTab(tap({tab:'history'}));
+  page.selectDay(tap({day:E.parseDay('2026-12-12')}));
+  page.journalTab(tap({mode:'ranks'}));
+  assert.equal(page.data.ranking.current.xp,1);
+  page.rankPeriod(tap({period:'week'}));
+  assert.equal(page.data.ranking.current.rank,1);
+  t.mock.timers.tick(500);
+  assert.equal(page.data.ranking.current,null);
+  assert.equal(page.data.ranking.rows[0].count,1);
+  page.rankPeriod(tap({period:'month'}));
+  page.rankPeriod(tap({period:'invalid'}));
+  assert.equal(page.data.period,'month');
+  assert.equal(page.data.ranking.current.xp,1);
+  assert.equal(page.data.journal.date,'2026-12-12');
+  assert.deepEqual(await S.load(),saved);
+});
+
+test('a stale shop refreshes a saved name but preserves a deliberate edit',async t=>{
+  const page=await openPage(t);
+  await page.complete(tap({id:'t1',date:page.data.today}));
+  await page.action({type:'rename',name:'春水'});
+  page.changeTab(shop);
+  page.previewRelic(tap({id:1}));
+  wx.showModal=options=>options.success({confirm:true});
+  for(const name of ['夏雨','秋月']){
+    const next=await S.apply(await S.load(),{type:'rename',name});
+    await page.useRelic(tap({id:1}));
+    assert.deepEqual(page.state,next.state);
+    assert.equal(page.data.treasury.name,name);
+    assert.equal(page.data.nameDraft,name==='夏雨'?name:'冬雪');
+    assert.equal(page.data.treasury.stones,1);
+    page.editName({detail:{value:'冬雪'}});
+  }
+  page.endTrial();
+  assert.equal(page.data.scene.relic,0);
+  assert.equal(page.data.offer,null);
+  page.editName({detail:{value:'   '}});
+  await page.saveName();
+  assert.match(page.data.error,/名字/);
+  assert.equal((await S.load()).gear.name,'秋月');
+});

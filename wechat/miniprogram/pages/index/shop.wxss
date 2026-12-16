@@ -1,0 +1,13 @@
+.stone{color:#ffdc98}
+.stone-gem{width:20rpx;height:20rpx;margin-right:16rpx;border:2rpx solid #ffde94;background:linear-gradient(135deg,#fff4ca,#ab7033);transform:rotate(45deg);border-radius:6rpx}
+.header .fish-title{font-size:38rpx;letter-spacing:2rpx;max-width:380rpx;word-break:break-all}
+.header .shop-link{white-space:nowrap;font-size:26rpx;color:#ffdea4}
+.atlas-grid .relic-item{width:18.7%;font-size:25rpx;padding:14rpx 0 10rpx;margin:0}
+.relic-mark{width:52rpx;height:52rpx;line-height:52rpx;margin:0 auto 12rpx;font-family:"Songti SC","STSong",serif;font-size:30rpx;border:2rpx solid currentColor;border-radius:50% 50% 8rpx 50%}
+.relic-1{color:#baf6e8}
+.relic-2{color:#ffadb6}
+.relic-3{color:#ffc276}
+.relic-4{color:#aecfff}
+.relic-5{color:#ffe178}
+.shop-rule{margin-top:16rpx}
+.earn-link{margin:0;padding:0;font-size:26rpx;color:#9ff0df;line-height:2.7;background:transparent}

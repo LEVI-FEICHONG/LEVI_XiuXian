@@ -1,0 +1,40 @@
+<view class="fish-panel">
+  <view class="between scene-head home-head">
+    <text class="realm">{{offer?offer.name:'灵鱼法宝'}}</text>
+    <text class="phase">{{scene.preview?'试戴中':worn?'已佩戴':'未佩戴'}}</text>
+  </view>
+  <spirit-scene scene="{{scene}}"></spirit-scene>
+  <view class="scene-info">
+    <view class="between small">
+      <text class="muted">{{offer?offer.hint:'点选法宝看灵鱼试戴'}}</text>
+      <button wx:if="{{scene.preview}}" class="guide-link" bindtap="endTrial" disabled="{{working}}">结束试戴</button>
+      <text wx:else class="reward">轻点水面投珠</text>
+    </view>
+    <view class="atlas-grid">
+      <button wx:for="{{treasury.items}}" wx:key="id" bindtap="previewRelic" data-id="{{item.id}}"
+        class="atlas-item relic-item {{offer && offer.id===item.id?'chosen':''}}" disabled="{{working}}">
+        <view class="relic-mark relic-{{item.id}}">{{item.id===1?'月':item.id===2?'云':item.id===3?'灯':item.id===4?'星':'莲'}}</view>
+        <view>{{item.name}}</view>
+        <view class="small">{{item.equipped?'佩戴中':item.owned?'已拥有':item.cost+' 灵石'}}</view>
+      </button>
+    </view>
+    <block wx:if="{{offer}}">
+      <button class="primary move-in" bindtap="useRelic" data-id="{{offer.equipped?0:offer.id}}"
+        disabled="{{working || loading || (!offer.owned && offer.cost>treasury.stones)}}">
+        {{offer.equipped?'卸下'+offer.name:offer.owned?'免费佩戴'+offer.name:offer.cost>treasury.stones?'还差 '+(offer.cost-treasury.stones)+' 灵石':offer.cost+' 灵石 · 购买并佩戴'}}
+      </button>
+    </block>
+    <button wx:if="{{!treasury.earned || (offer && !offer.owned && offer.cost>treasury.stones)}}" class="earn-link" bindtap="changeTab" data-tab="tasks" data-today="{{true}}">去修炼赚灵石  〉</button>
+    <view class="small muted shop-rule">每获得 1 点修为就有 1 颗灵石，已有修为也算。购买只扣灵石，换戴免费。</view>
+  </view>
+</view>
+<view class="panel">
+  <view class="between"><text class="section">灵鱼名字</text><text class="small reward">免费改名</text></view>
+  <view class="between">
+    <input class="flex" placeholder="给灵鱼取个名字" maxlength="16" value="{{nameDraft}}" bindinput="editName"
+      confirm-type="done" bindconfirm="saveName" disabled="{{working || loading}}"/>
+    <button class="primary claim" bindtap="saveName" disabled="{{working || loading || !nameDraft || nameDraft===treasury.name}}">保存</button>
+  </view>
+  <view class="small muted">限 1–8 个字，可用汉字、英文字母、数字和间隔号「·」。</view>
+  <view wx:if="{{canRestore}}" class="small restore-hint">换机请先到「设备」恢复旧档，保存名字后将无法导入。</view>
+</view>

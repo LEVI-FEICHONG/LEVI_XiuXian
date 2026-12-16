@@ -1,16 +1,19 @@
 'use strict';
 const E=require('../../lib/engine');
 const S=require('../../lib/store');
+const {records}=require('../../lib/records');
 const {buildJournal}=require('../../lib/journal');
 const {storyFor,collection}=require('../../lib/companion');
 const {colors}=require('../../lib/art');
 
 const modes=[
   {id:'calendar',name:'成长日历'},{id:'stats',name:'修炼统计'},
-  {id:'book',name:'奇遇簿'},{id:'logs',name:'最近记录'}
+  {id:'ranks',name:'个人榜'},{id:'book',name:'奇遇簿'},{id:'logs',name:'最近记录'}
 ];
 const historyData={
-  modes,weekdays:['一','二','三','四','五','六','日'],
+  modes,period:'day',ranking:null,
+  periods:[{id:'day',name:'日榜'},{id:'week',name:'周榜'},{id:'month',name:'月榜'}],
+  weekdays:['一','二','三','四','五','六','日'],
   journalMode:'calendar',journal:null,story:null,book:null,storyScene:null
 };
 
@@ -29,7 +32,8 @@ const historyMethods={
     const book=this.data.journalMode==='book'?collection(this.state,this.bookPage):null;
     // 往日信物只在奇遇簿中回看，不替换灵鱼主页的今日信物。
     const storyScene=book&&story&&story.done?{...scene,charm:story.id,burstId:0}:null;
-    return {journal,story,book,storyScene};
+    const ranking=this.data.journalMode==='ranks'?records(this.state,today,this.data.period):null;
+    return {journal,story,book,storyScene,ranking};
   },
   updateJournal(){
     if(this.state&&this.data.tab==='history'){
@@ -41,6 +45,12 @@ const historyMethods={
     if(!modes.some(m=>m.id===mode))return;
     if(mode==='book'&&!this.data.story)this.resetJournal();
     this.setData({journalMode:mode});
+    this.updateJournal();
+  },
+  rankPeriod(e){
+    const {period}=e.currentTarget.dataset;
+    if(this.data.tab!=='history'||this.data.journalMode!=='ranks'||!this.data.periods.some(p=>p.id===period))return;
+    this.setData({period});
     this.updateJournal();
   },
   pickMonth(e){

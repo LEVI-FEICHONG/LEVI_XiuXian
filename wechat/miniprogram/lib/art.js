@@ -36,9 +36,9 @@ function grad(g,x,y,X,Y,...stops){
   stops.forEach((c,i)=>shade.addColorStop(i/(stops.length-1),c));
   return shade;
 }
-function glow(g,x,y,r,c,opacity){
+function glow(g,x,y,r,c,opacity,edge='rgba(0,0,0,0)'){
   const light=g.createRadialGradient(x,y,0,x,y,r);
-  light.addColorStop(0,c);light.addColorStop(1,'rgba(0,0,0,0)');
+  light.addColorStop(0,c);light.addColorStop(1,edge);
   g.save();g.globalAlpha*=opacity;
   g.fillStyle=light;g.fillRect(x-r,y-r,r*2,r*2);g.restore();
 }
@@ -480,6 +480,117 @@ function keepsake(g,id,t){
   g.restore();
 }
 
+function moonPendant(g,t){
+  const phase=1.42*t;
+  for(let i=12;i>=0;i--){
+    const a=phase-i*.12,x=220+48*cos(a),y=68+19*sin(a);
+    if(i)dot(g,x,y,3.7-.24*i,i%3?'#9cffe5':GOLD);
+    else g.translate(x,y);
+  }
+  g.rotate(-.35+.23*sin(phase));
+  glow(g,0,0,71,'#47e8c7',.66,'rgba(71,232,199,0)');
+  path(g,[[4,-34],[-41,-33,-46,25,-6,32],[13,36,31,21,32,2],
+    [16,26,-16,11,-15,-12],[-14,-24,-8,-31,4,-34]],
+    grad(g,-28,-25,15,31,IVORY,'#28e3be','#047d80','#7cffe2'),GOLD,2.5);
+  path(g,[[-18,-22],[-38,0,-19,32,11,24]],null,IVORY,1.6);
+  dot(g,-22,10,4,'#146a68',GOLD,2);
+  pearl(g,10,-9,9+sin(3*t),'#57d5dc');
+  star(g,-19,-24,9+sin(4*t)*3,IVORY);
+}
+function cloudSash(g,t){
+  const wave=sin(2.8*t)*12,tip=sin(2.8*t-1)*21;
+  path(g,[[420,201],[384,275,377,302,276,316],[337,330,417,296,440,213]],
+    grad(g,340,242,377,300,'#a32455','#ffa381','#bb2d50'),GOLD,2);
+  g.translate(280,318);
+  // 绶带两端的起伏比结扣处滞后，金线沿着绸面走。
+  path(g,[[0,0],[-94,-30+wave,-97,80,-223,-1+tip],
+    [-144,16+tip,-70,-89+wave,0,0]],grad(g,-220,0,0,0,'#b4fff4','#119b9a','#094667'),GOLD,2);
+  path(g,[[0,0],[-86,42+wave,-164,-70+tip,-244,-4+tip],[-211,-13+tip],[-224,12+tip],
+    [-150,-33+tip,-71,86+wave,0,0]],grad(g,-220,0,0,0,'#ffb880','#cc3353','#ff9b67','#bb2c53'),GOLD,2);
+  path(g,[[0,0],[-81,53+wave,-164,-56+tip,-211,-13+tip]],null,IVORY,1.3);
+  for(const side of [-1,1]){
+    g.save();g.scale(side,1);
+    path(g,[[0,2],[14,-18,35,-16,32,-4],[31,5,21,4,25,-2],[18,-2,18,10,45,6],
+      [25,14,16,6,0,5]],'#147f82',GOLD,2.5);
+    g.restore();
+  }
+  path(g,[[0,-20],[19,0],[0,20],[-19,0]],INK,GOLD,2);
+  pearl(g,0,0,8,'#5cedcc');
+}
+function glassLantern(g,t){
+  g.translate(218+sin(t)*18,68+cos(2*t)*7);g.rotate(.12*sin(2*t));
+  glow(g,0,0,92,'#ffab3a',.88+.1*sin(t*7),'rgba(255,171,58,0)');
+  path(g,[[0,-43],[-11,-28],[-32,-22],[-20,-16],[20,-16],[32,-22],[11,-28]],
+    grad(g,0,-42,0,-16,'#63ebd6','#103952'),GOLD,2);
+  dot(g,0,-43,4,'#f85944',GOLD,2);
+  path(g,[[-22,-18],[-30,0],[-19,23],[19,23],[30,0],[22,-18]],
+    grad(g,-25,0,25,0,'#b92b3b','#ff6740','#ffc353','#ff6740','#b92b3b'),GOLD,2.2);
+  for(const side of [-1,1]){
+    path(g,[[side*10,-18],[side*19,0,side*10,22]],null,GOLD,2);
+  }
+  path(g,[[0,16],[-17,13,2,-2,-1,-13+sin(t*6)*3],[5,-5,17,10,0,16]],IVORY,GOLD);
+  path(g,[[-21,22],[21,22],[15,29],[-15,29]],'#0d5463',GOLD,2);
+  g.translate(0,29);g.rotate(.21*sin(t*2-.9));
+  path(g,[[0,0],[-6,30],[0,26],[6,30]],'#ee5341',GOLD,1.7);
+  dot(g,0,6,5,'#30c6ad',GOLD,2);
+  star(g,-23,-45,8+sin(4*t)*3,IVORY);
+}
+function starCompass(g,t){
+  g.translate(225+cos(t)*13,72+sin(1.6*t)*7);
+  glow(g,0,0,86,'#72dcff',.82,'rgba(114,220,255,0)');
+  dot(g,0,0,46,'rgba(13,34,67,.82)',GOLD,2.4);
+  dot(g,0,0,35,null,'#7fd7e5',1.6);
+  g.rotate(.43*t);
+  for(let i=0;i<24;i++){
+    g.rotate(TAU/24);
+    if(i%3)path(g,[[0,-39],[0,-42]],null,IVORY,2);
+    else{
+      path(g,[[-6,-45],[0,-55],[6,-45],[0,-37]],'#156282',GOLD,1.7);
+      dot(g,0,-45,2.6,IVORY);
+    }
+  }
+  g.rotate(-1.1*t);
+  for(let i=0;i<8;i++){
+    g.rotate(TAU/8);
+    const length=i%2?32:22;
+    path(g,[[0,0],[-6,-8],[0,-length],[6,-8]],i%2?GOLD:'#66e5ea',IVORY,1.4);
+    path(g,[[0,0],[-6,-8],[0,-length]],i%2?'#b96c2b':'#1a84b1');
+  }
+  pearl(g,0,0,7,'#48ecfa');
+}
+function lotusHalo(g,t){
+  g.translate(360,200);
+  glow(g,0,0,222,'#ffad3b',.49+.1*sin(t*2),'rgba(255,173,59,0)');
+  dot(g,0,0,176,'rgba(111,56,29,.19)',GOLD,2.3);
+  dot(g,0,0,170,null,IVORY,1.3);
+  g.rotate(.12*t);
+  const petal=grad(g,0,-162,0,-65,'rgba(255,244,160,.68)','rgba(255,145,39,.4)','rgba(221,65,13,0)');
+  for(let i=0;i<12;i++){
+    g.rotate(TAU/12);
+    const y=-158+sin(t*2+i*Math.PI)*6;
+    path(g,[[0,-50],[-38,-86,-35,-111,0,y],[35,-111,38,-86,0,-50]],petal,GOLD,2);
+    path(g,[[0,-85],[-11,-113,0,y+15],[11,-113,0,-85]],null,IVORY,1.5);
+    dot(g,0,-176,6,'#8c4818',GOLD,1.8);
+    star(g,0,-176,12+3*sin(t*3+i),IVORY);
+  }
+  g.rotate(-.45*t);
+  dot(g,0,0,124,null,GOLD,1.6);
+  for(let i=0;i<8;i++){
+    g.rotate(TAU/8);
+    path(g,[[0,-135],[8,-124],[0,-113],[-8,-124]],'#9e481e',GOLD,2);
+    dot(g,0,-124,4,IVORY);
+  }
+}
+const relics=[null,moonPendant,cloudSash,glassLantern,starCompass,lotusHalo];
+
+function spiritPose(g,x,y,angle,scale,energy){
+  g.translate(x,y);
+  g.globalAlpha*=1-energy*energy;
+  if(angle)g.rotate(angle);
+  g.scale(scale,scale);
+  g.translate(-360,-200);
+}
+
 function drawScene(g,scene,time,burst=-1,touch=null){
   const r=scene.realm,c=inks[scene.practice],tier=scene.tier;
   const energy=burst>=0?Math.max(0,1-Math.abs(burst-.35)/.24):0;
@@ -497,6 +608,14 @@ function drawScene(g,scene,time,burst=-1,touch=null){
   const scale=1-.12*energy-.06*chase;
   const power=scene.phase==='ready'||scene.phase==='max';
   glow(g,x,y,210,c[2],power ? .44 : .24);
+  // 法宝与灵鱼同步追珠、突破，始终置于信物和鱼身后方，试戴时也可见。
+  const relic=Number.isInteger(scene.relic)&&relics[scene.relic];
+  if(relic){
+    g.save();
+    spiritPose(g,x,y,angle,scale,energy);
+    relic(g,time);
+    g.restore();
+  }
   if(!scene.preview)keepsake(g,scene.charm,time);
   for(let i=0;i<30+tier*9;i++){
     const a=37*i+time*(.34+.025*(i%6));
@@ -507,11 +626,7 @@ function drawScene(g,scene,time,burst=-1,touch=null){
     else dot(g,sx,sy,size*.6,i%2?c[3]:GOLD);
   }
   g.save();
-  g.translate(x,y);
-  g.globalAlpha*=1-energy*energy;
-  if(angle)g.rotate(angle);
-  g.scale(scale,scale);
-  g.translate(-360,-200);
+  spiritPose(g,x,y,angle,scale,energy);
   const local=r<5?koi(g,r,c,swim,chase):dragon(g,r,c,swim,chase);
   g.restore();
   const mouth=project(x,y,local.x-360,local.y-200,angle,scale);

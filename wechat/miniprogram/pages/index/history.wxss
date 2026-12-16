@@ -3,7 +3,7 @@
 .story-notice{font-size:27rpx;margin:0 0 22rpx;line-height:2.7;background:#31302b;color:#ffe4ac;border:1rpx solid #746446}
 .journal-tabs,.calendar,.figures,.marks,.key-row,.key-row>view,.story-heading,.charms,.pending-row{display:flex;align-items:center}
 .journal-tabs{padding:6rpx 4rpx;background:#081a29;border:1rpx solid #244358;border-radius:20rpx;margin-bottom:22rpx}
-.journal-tab{width:25%;background:transparent;color:#a3b9c8;font-size:26rpx;line-height:2.65;margin:0;padding:0}
+.journal-tab{flex:1;background:transparent;color:#a3b9c8;font-size:26rpx;line-height:2.65;margin:0;padding:0}
 .journal-tab.tab-active{background:#154140;color:#a4eadb;font-weight:600}
 .month-navigation button,.pager button{padding:0;margin:0;font-size:26rpx;line-height:60rpx}
 .month-navigation .month-step{width:66rpx;font-size:40rpx;font-family:serif}
@@ -45,3 +45,12 @@
 .pending-row{width:100%;justify-content:space-between;font-size:27rpx;padding:5rpx 0;background:transparent;border-radius:0;margin:0;border-bottom:1rpx solid #294151}
 .pager{margin-top:18rpx;color:#aec3cb;font-size:25rpx}
 .pager button{padding:0 26rpx}
+.rank-tabs{margin:24rpx 0}
+.personal-best{padding:20rpx;background:linear-gradient(100deg,#1e4645,#122b37);color:#a1f5dd;border-radius:14rpx;font-size:27rpx}
+.rank-line{display:flex;align-items:center;text-align:right;padding:18rpx 6rpx;border-bottom:1rpx solid #243e4f;font-size:25rpx}
+.rank-line text{width:22%}
+.rank-line text:first-child{width:14%;text-align:center}
+.rank-line text:nth-child(2){width:42%;text-align:left}
+.rank-line .top-three{color:#ffda96;font-weight:600}
+.rank-line.rank-now{background:#153639;color:#a1f5dd}
+.rank-note{margin-top:22rpx}

@@ -1,6 +1,7 @@
 'use strict';
 const E=require('../../lib/engine'),S=require('../../lib/store'),{FishBLE}=require('../../lib/ble');
 const {companion}=require('../../lib/companion');
+const {shopData,shopMethods}=require('./shop');
 const {historyData,historyMethods}=require('./history');
 const labels={progress:'修炼中',bottleneck:'瓶颈期',ready:'可突破',max:'圆满'};
 const kinds=['普通任务 +1','重大事件 +3'],repeats=['一次性','每天','每周'];
@@ -13,12 +14,12 @@ const atlas=E.realms.map((name,index)=>({
 const emptyForm=date=>({title:'',criterion:'',category:1,kind:0,repeat:0,start:date,due:'23:59',project:''});
 const toast=s=>wx.showToast({title:String(s).slice(0,48),icon:'none',duration:2500});
 Page({
-  ...historyMethods,
-  data:{...historyData,pet:null,tabs:['fish','tasks','abode','history','device'],tab:'fish',atlas,scene:null,guide:null,
+  ...historyMethods,...shopMethods,
+  data:{...historyData,...shopData,pet:null,tabs:['fish','tasks','abode','history','device'],tab:'fish',atlas,scene:null,guide:null,
     abode:null,place:null,celebrating:false,mode:S.cloud?'云端档案':'本地档案',ready:false,canRestore:false,loading:true,working:false,syncing:false,summary:null,progress:0,phaseText:'',theme:'#38bdf8',realms:E.realms,practices:E.practices,kinds,repeats,rows:[],allTasks:[],logs:[],mastery:[],date:'',today:'',form:emptyForm(''),projectName:'',secret:'',devices:[],connected:false,scanning:false,busy:false,deviceName:'',scanText:'',syncText:'尚未同步',error:''},
   onLoad(){this.alive=true;this.visible=true;this.verified=false;try{this.ble=new FishBLE(p=>{if(this.alive){if(!p.connected){this.verified=false;clearTimeout(this.autoTimer);if(this.data.connected)this.setData({syncText:'已断开，修为仍保存在档案中'});}this.setData(p);}});}catch(e){this.ble=null;this.setData({syncText:'蓝牙不可用，请使用微信真机'});}this.load();},
   onShow(){this.visible=true;if(this.state){this.refresh();if(!this.data.working&&this.verified&&this.lastSyncedRev!==this.state.rev)this.queueSync();}},
-  onHide(){this.visible=false;clearTimeout(this.dayTimer);clearTimeout(this.autoTimer);},
+  onHide(){this.visible=false;this.purchase=null;clearTimeout(this.dayTimer);clearTimeout(this.autoTimer);},
   onUnload(){this.alive=false;this.visible=false;clearTimeout(this.dayTimer);clearTimeout(this.autoTimer);clearTimeout(this.burstTimer);if(this.ble)this.ble.dispose().catch(()=>{});},
   async load(){
     if(this.data.working||this.loadingProfile)return;
@@ -42,10 +43,11 @@ Page({
       this.setData({secret:'',syncText:'档案已切换，请手动连接并同步'});
     }
     this.visitId=null;
+    this.tryId=this.purchase=null;
     this.state=s;
     this.resetJournal();
     const today=E.dateText(E.localDay(S.now(),s.offset));
-    this.setData({ready:true,date:today,form:emptyForm(today),guide:null,...historyData});
+    this.setData({ready:true,date:today,form:emptyForm(today),guide:null,...historyData,...shopData});
     this.refresh();
   },
   refresh(showToday=false){
@@ -73,8 +75,9 @@ Page({
     abode.readyCount=abode.achievements.filter(item=>item.met&&!item.claimed).length;
     const place=abode.homes[this.visitId]||abode.homes[abode.home];
     const pet=companion(s,day);
-    const scene=this.makeScene(summary,guide,place,pet);
-    this.setData({...this.journalView(day,scene),summary,abode,place,pet,scene,
+    const shop=this.shopView();
+    const scene=this.makeScene(summary,guide,place,pet,shop.offer||shop.worn);
+    this.setData({...shop,...this.journalView(day,scene),summary,abode,place,pet,scene,
       nextRealm:atlas[summary.realm+1]||null,canRestore:this.lastSyncedRev===undefined&&S.canRestore(s),
       phaseText:labels[summary.phase],progress:summary.next===null?100:Math.min(100,Math.floor(summary.xp/summary.next*100)),
       theme:palette[summary.practice],rows,logs,allTasks,
@@ -82,11 +85,11 @@ Page({
       today,date,projectName:summary.challenge?summary.challenge.project:''});
   },
   // 图鉴只替换画面，不改档案、结算摘要或 BLE 快照。
-  makeScene(summary,guide,place=this.data.place,pet=this.data.pet){
+  makeScene(summary,guide,place=this.data.place,pet=this.data.pet,item=this.data.worn){
     const {id,realm,practice,tier,phase}=summary;
-    const home=place.id;
-    return {id,practice,tier,home,trait:pet.trait,mood:pet.mood,charm:pet.charm,realm:guide?guide.index:realm,
-      preview:!!guide||home!==(this.state.abode?this.state.abode.home:0),
+    const home=place.id,relic=guide||!item?0:item.id;
+    return {id,practice,tier,home,relic,trait:pet.trait,mood:pet.mood,charm:pet.charm,realm:guide?guide.index:realm,
+      preview:!!guide||!!(item&&!item.equipped)||home!==(this.state.abode?this.state.abode.home:0),
       phase:guide?(guide.index===7?'max':'progress'):phase,burstId:this.burstId||0};
   },
   inspectRealm(e){
@@ -99,7 +102,7 @@ Page({
     if(this.data.summary)this.setData({guide:null,scene:this.makeScene(this.data.summary,null)});
   },
   previewHome(e){
-    if(this.data.tab!=='abode'||this.data.working||!this.data.abode)return;
+    if(this.data.tab!=='abode'||this.data.shop||this.data.working||!this.data.abode)return;
     const place=this.data.abode.homes[Number(e.currentTarget.dataset.id)];
     if(!place)return;
     this.visitId=place.id;
@@ -107,7 +110,7 @@ Page({
   },
   async useHome(){
     const {abode,place,tab}=this.data;
-    if(tab!=='abode'||!place||this.data.working||this.confirmingHome||place.id===abode.home)return;
+    if(tab!=='abode'||this.data.shop||!place||this.data.working||this.confirmingHome||place.id===abode.home)return;
     if(!place.owned){
       if(abode.dew<place.cost)return;
       this.confirmingHome=true;
@@ -119,7 +122,7 @@ Page({
           success:resolve,fail:reject
         }));
         if(!result.confirm||!this.alive||!this.visible||this.state!==before||
-          this.data.tab!=='abode'||this.data.place.id!==place.id)return;
+          this.data.tab!=='abode'||this.data.shop||this.data.place.id!==place.id)return;
       }catch(e){
         if(this.alive)toast('未能确认，灵露未扣除');
         return;
@@ -148,6 +151,8 @@ Page({
       if(advanced)this.burstId=(this.burstId||0)+1;
       this.state=r.state;
       if(a.type==='home')this.visitId=null;
+      if(a.type==='equip')this.tryId=null;
+      if(a.type==='rename')this.setData({nameDraft:r.state.gear.name});
       this.refresh();
       const code=r.result.code;
       if(advanced&&this.visible&&this.data.tab==='fish'){
@@ -160,6 +165,10 @@ Page({
         if(this.data.tab!=='history')toast('奇遇已记入历练');
       }else if(code==='checkin'||code==='claim'){
         toast((code==='checkin'?'签到成功':'领取成功')+' · 灵露 +'+r.result.dew);
+      }else if(code==='rename'){
+        toast('灵鱼名字已保存');
+      }else if(code==='equip'){
+        toast(this.data.worn?'已佩戴'+this.data.worn.name:'已卸下法宝');
       }else if(code==='home'){
         toast('已入住'+this.data.abode.homes[r.state.abode.home].name);
       }else{
@@ -181,12 +190,14 @@ Page({
   },
   changeTab(e){
     this.visitId=null;
+    this.tryId=this.purchase=null;
     const {tab,story}=e.currentTarget.dataset;
+    const shop=tab==='abode'&&e.currentTarget.dataset.shop===true;
     if(tab==='history'&&story){
       this.resetJournal();
       this.setData({journalMode:'book'});
     }
-    this.setData({tab,guide:null});
+    this.setData({tab,guide:null,shop,nameDraft:shop?this.data.treasury.name:''});
     if(this.state)this.refresh(e.currentTarget.dataset.today===true);
     if(wx.pageScrollTo)wx.pageScrollTo({scrollTop:0,duration:0});
   },
@@ -278,5 +289,5 @@ Page({
       if(this.alive)this.setData({working:false});
     }
   },
-  exportData(){if(!this.state)return;wx.showModal({title:'导出私人档案',content:'档案包含现实任务标题及完成记录。请妥善保管剪贴板内容，不要公开上传。',success:r=>{if(r.confirm)wx.setClipboardData({data:JSON.stringify(this.state),success:()=>toast('档案已复制')});}});}
+  exportData(){if(!this.state)return;wx.showModal({title:'导出私人档案',content:'档案包含灵鱼名字、任务标题及完成记录。请妥善保管剪贴板内容，不要公开上传。',success:r=>{if(r.confirm)wx.setClipboardData({data:JSON.stringify(this.state),success:()=>toast('档案已复制')});}});}
 });
