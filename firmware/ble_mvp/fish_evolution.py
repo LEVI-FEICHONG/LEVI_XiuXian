@@ -246,11 +246,45 @@ def _spark(band, x, y, radius, color):
         band.pixel(x, y, WHITE)
 
 
+def _play(band, x, y, width, left, age, colors):
+    # 三颗气泡错开上浮，鱼头在动画区两端仍留有 8 像素余量。
+    for delay in (0, 7, 14):
+        t = age - delay
+        v = y + 26 - t * 2
+        if t < 0 or v < 2:
+            continue
+        drift = 3 + WAVE[(t * 4 + delay) & 63] * 2 // 100
+        u = x - drift if left else x + width + drift
+        band.hline(u - 1, v - 2, 3, colors[3])
+        band.hline(u - 1, v + 2, 3, colors[2])
+        band.line(u - 2, v - 1, u - 2, v + 1, colors[3])
+        band.line(u + 2, v - 1, u + 2, v + 1, colors[2])
+        band.pixel(u - 1, v - 1, WHITE)
+
+    # 两圈水纹逐渐变暗。最大半径 48，最小的凡鱼中心距边界至少 50。
+    center = x + width // 2
+    for delay in (0, 10):
+        t = age - delay
+        if not 0 <= t < 22:
+            continue
+        radius = 6 + t * 2
+        height = 1 + t // 8
+        color = JADE if t < 7 else colors[2] if t < 14 else colors[1]
+        u, v = center, 60 + height
+        for angle in range(4, 65, 4):
+            a = center + WAVE[angle & 63] * radius // 100
+            b = 60 + WAVE[(angle + 16) & 63] * height // 100
+            band.line(u, v, a, b, color)
+            u, v = a, b
+
+
 class Swimmer:
     def __init__(self, state):
         self.form = None
         self.snapshot = None
         self.burst = None
+        self.tapped_at = None
+        self.last_play_pose = 0
         self.update(state)
 
     def update(self, state):
@@ -276,20 +310,31 @@ class Swimmer:
         self.poses = self.sprite.strips()
 
     def draw(self, band, frame):
+        pose = frame
+        if self.tapped_at is not None:
+            play_age = frame - self.tapped_at
+            if play_age >= 32:
+                self.tapped_at = None
+            else:
+                # 先加速再回到正常游动位置，连续短按时避免倒退。
+                pose = max(self.last_play_pose, frame + WAVE[play_age] * 7 // 100)
+                self.last_play_pose = pose
         # 只让尾部大幅摆动，头部稳定。切片引用同一块像素缓冲，不逐帧复制素材。
-        cycle = frame % 200
+        cycle = pose % 200
         left = cycle >= 100
         width = self.sprite.width
         travel = WIDTH - width - 16
         x = 8 + travel * (200 - cycle if left else cycle) // 100
-        y = 6 + WAVE[frame & 63] * 2 // 100
+        y = 6 + WAVE[pose & 63] * 2 // 100
         strips = self.poses[left]
         count = len(strips)
         for i in range(count):
             tail = i if left else count - 1 - i
-            offset = WAVE[(frame * 2 - tail * 2) & 63] * tail * 4 // (count * 100)
+            offset = WAVE[(pose * 2 - tail * 2) & 63] * tail * 4 // (count * 100)
             band.blit(strips[i], x + i * 4, y + offset)
 
+        if self.tapped_at is not None:
+            _play(band, x, y, width, left, play_age, self.colors)
         for i in range(self.tier):
             u = 8 + 13 * i
             v = 12 + i * 17 + WAVE[(frame * 2 + i * 19) & 63] * 4 // 100
@@ -334,6 +379,8 @@ def run(benchmark_ms=0, overlay=None):
             swimmer.update(overlay.state)
             overlay.draw(panel)
             panel.set_rows(BAND_TOP, BAND_HEIGHT)
+        if getattr(overlay, 'tapped', False):
+            swimmer.tapped_at = frame_number + 1
 
         frame_number += 1
         if benchmark_ms:

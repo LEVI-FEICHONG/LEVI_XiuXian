@@ -1,6 +1,32 @@
 # LEVI · 灵境 — 微信小程序 + BLE 联网养成原型
 
-本分支基于 `codex/xiuxian-abode-and-companion` 的 `2f9b3cd`。小程序新增灵鱼性格与心情、每日奇遇、成长日历和修炼统计。原有修为规则、BLE 协议和 ESP32 固件保持不变。历史实测进度见 [联调记录](docs/codex-verification-results.md)。新增页面与动画仍待微信真机验证。
+本分支基于 `codex/xiuxian-growth-journal` 的 `9d9476a`。新增灵鱼取名、灵石商店、五件法宝、个人修炼榜和 ESP32 短按逗鱼。修炼规则与 BLE 协议沿用上一版。新增页面与按键互动仍待微信真机和实体屏复测，历史实测进度见 [联调记录](docs/codex-verification-results.md)。
+
+## 给灵鱼取名、戴法宝
+
+1. 点「灵鱼」右上角的「取名 · 法宝」，也可以打开「洞府 → 灵石商店」。在商店下方输入名字，点「保存」。可免费改名，限 1–8 个汉字、英文字母、数字或间隔号，不能全是间隔号。换机时请先恢复旧档。
+2. 按时完成一项普通任务，拿到 1 点修为即可购买环月佩。每点实得修为对应 1 颗灵石，旧档修为同样计入。达上限或逾期的零奖励记录不会增加灵石。
+3. 点法宝先试戴，再点「购买并佩戴」确认花费。每件只付一次，同时佩戴一件，可免费换戴或卸下。试戴期间暂停投珠，点「结束试戴」即可恢复。退出商店也会结束试戴。
+
+| 法宝 | 首次购买所需灵石 | 动画 |
+| --- | ---: | --- |
+| 环月佩 | 1 | 弯月环绕 |
+| 祥云绶 | 5 | 彩绶拖尾 |
+| 琉璃灯 | 12 | 琉璃灯随行 |
+| 星罗盘 | 24 | 星盘转动 |
+| 金莲法环 | 50 | 金莲法阵 |
+
+灵石余额由累计修为减去已购法宝的总价得出。消费不扣修为或灵露。首次取名或购买才会新增 `gear`，备份包含名字、购买顺序和佩戴状态。为兼容已有档案，法宝编号与价格应保持稳定。云端模式需先更新 `wechat/cloudfunctions/cultivation/`，再更新小程序。
+
+## 个人修炼榜
+
+在「历练 → 个人榜」切换日榜、周榜、月榜。每个日期、自然周或自然月是一条成绩，只使用自己的全部完成记录。榜单显示前 10 名，当期在 10 名以外也会单独显示名次。按实得修为从高到低排列，同分时按时完成次数多的优先，再按日期从近到远排序。每周从周一开始，月份按档案时区计算。达到奖励上限后按时完成仍计次数，逾期补记不参与排名。
+
+## 实体屏按键
+
+- 在新版 BLE 开机程序下，等鱼开始游动后短按 BOOT 约 0.2–0.5 秒再松手。灵鱼会加速、吐泡并泛起水纹。按键去抖后识别 50–700 毫秒的按压，动画持续 32 帧，按目标 20 帧/秒计算约 1.6 秒。极短的点击可能被轮询漏过。
+- 逗鱼不写档、不加修为，也不会启动蓝牙搜索。未连接时长按 BOOT 满 5 秒再松开，仍开放 60 秒供微信搜索。开机时已按住的按键首次松手不触发互动。
+- 取名和装备会更新档案版本，已认证设备仍走原同步流程。20 字节快照不包含名字、法宝、灵石或排行榜，实体屏只播放本地像素动画。
 
 ## 查看成长和奇遇
 
@@ -47,17 +73,17 @@
 
 ### 更新已有 BLE 联调板上的动画
 
-只体验小程序可以跳过此步。旧显示程序可继续接收原协议的档案。要在实体屏上看到新形态，请先备份板上的 `fish_live.py`，保留 H02 驱动 `display_test.py` 和旧动画 `fish_animation_test.py`。依次把 [fish_evolution.py](firmware/ble_mvp/fish_evolution.py) 和 [fish_live.py](firmware/ble_mvp/fish_live.py) 放到板上根目录，核对后重启。沿用原 `main.py`、设备密钥和存档。回退时恢复备份的 `fish_live.py` 并重启。
+只体验小程序可以跳过此步。旧显示程序可继续接收原协议的档案。要体验短按逗鱼和八境形态，请先备份板上的 `fish_live.py` 及已有的 `fish_evolution.py`，保留 H02 驱动 `display_test.py` 和旧动画 `fish_animation_test.py`。依次把 [fish_evolution.py](firmware/ble_mvp/fish_evolution.py) 和 [fish_live.py](firmware/ble_mvp/fish_live.py) 放到板上根目录，核对后重启。沿用原 `main.py`、设备密钥和存档。回退时恢复这两个文件原有的版本并重启。
 
-实体屏使用 240 × 64 像素的局部刷新。首次同步和开机直接显示现有形态，同一档案同步到更新版本且境界提升时播放 32 帧星芒。动画期间继续处理 BLE。实测时可在 REPL 运行 `import fish_live; fish_live.run(benchmark_ms=300000)` 检查帧间隔和剩余堆内存。
+实体屏使用 240 × 64 像素的局部刷新。首次同步和开机直接显示现有形态，同一档案同步到更新版本且境界提升时播放 32 帧星芒。动画期间继续处理 BLE。实测时可在 REPL 运行 `import fish_live; fish_live.run(benchmark_ms=300000, boot_button=True)` 检查帧间隔和剩余堆内存。
 
 ## 日常使用和换机
 
 - 小程序按建档时的时区计算日期。前台跨日或重新打开后，默认任务列表和新建日期会切到今天，手选历史日期及未来计划保留。点首页「开始今日修炼」可直接回到今天。
 - 「修炼」页最多同时启用 250 个计划。一次性计划完成后也可以手动停用。停用立即释放名额，已结算的记录、修为和挑战进度保留。历史数据仍占用存储空间。
-- 换机前在旧手机的「设备 → 我的档案 → 导出档案」复制本地档案，私下保存完整文本。备份包含任务和历练记录，不含设备密钥。
+- 换机前在旧手机的「设备 → 我的档案 → 导出档案」复制本地档案，私下保存完整文本。备份包含名字、法宝、任务和历练记录，不含设备密钥。
 - 在新手机第一次打开小程序后，先复制备份全文，再点「设备 → 我的档案 → 从剪贴板恢复本地档案」。核对档案 ID、版本、修为和记录数后确认。确认恢复成功后再连接原设备并手动同步。
-- 恢复入口只对全新的本地空档开放。请在创建计划、切换功法或同步设备之前恢复。已记录首次设备同步的空档也受保护。恢复不合并两个档案，不修改云端或设备绑定。导出文本无法证明来源，本地和云端的旧导出格式相同，请只用自己的本地备份。云端用户用原账号读取云档。
+- 恢复入口只对全新的本地空档开放。请在取名、签到、创建计划、切换功法或同步设备之前恢复。已记录首次设备同步的空档也受保护。恢复不合并两个档案，不修改云端或设备绑定。导出文本无法证明来源，本地和云端的旧导出格式相同，请只用自己的本地备份。云端用户用原账号读取云档。
 - 如果设备的存档更新，请从原手机重新导出最新版。若实体屏背光亮但没有画面，按 [白屏和色带检查](docs/lcd-check.md) 单独验证显示。
 
 ## 已实现的首版范围
@@ -87,7 +113,7 @@
 ```sh
 node wechat/tests/engine.test.js
 node wechat/tests/wire.test.js
-node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js wechat/tests/spirit.test.js wechat/tests/art.test.js wechat/tests/abode.test.js wechat/tests/landscape.test.js wechat/tests/companion.test.js wechat/tests/encounter.test.js wechat/tests/journal.test.js
+node --test wechat/tests/ble-flow.test.js wechat/tests/cloud.test.js wechat/tests/page.test.js wechat/tests/backup.test.js wechat/tests/spirit.test.js wechat/tests/art.test.js wechat/tests/abode.test.js wechat/tests/landscape.test.js wechat/tests/companion.test.js wechat/tests/encounter.test.js wechat/tests/journal.test.js wechat/tests/gear.test.js wechat/tests/records.test.js wechat/tests/relic.test.js
 python -m unittest discover -s firmware/ble_mvp -p 'test_*.py' -v
 python -m unittest discover -s prototypes -p 'test_*.py' -v
 ```

@@ -141,6 +141,63 @@ class EvolutionTests(unittest.TestCase):
             fish.update(new)
             self.assertTrue(bytes(self.draw(fish, 3)) == expected, previous)
 
+    def test_tap_effect_stays_in_band_through_turns_and_returns_to_normal(self):
+        for realm in range(8):
+            fish = self.animation.Swimmer(state(realm))
+            normal = self.animation.Swimmer(state(realm))
+            for start in (82, 182):
+                fish.tapped_at = start
+                poses = fish.poses
+                for age in range(33):
+                    frame = start + age
+                    expected = bytes(self.draw(normal, frame))
+                    actual = bytes(self.draw(fish, frame))
+                    self.assertEqual(actual != expected, age < 32, (realm, frame))
+                    self.assertIs(fish.poses, poses)
+                self.assertIsNone(fish.tapped_at)
+
+    def test_repeated_tap_does_not_make_the_fish_slide_backwards(self):
+        fish = self.animation.Swimmer(None)
+        tail = []
+        for frame in range(49):
+            if frame in (0, 16):
+                fish.tapped_at = frame
+            pixels = self.draw(fish, frame)
+            # Fish is travelling right. Ignore the ripples below the tail.
+            tail.append(next(x for x in range(240) if any(pixels[x:240 * 52:240])))
+        self.assertEqual(tail, sorted(tail))
+
+    def test_tap_during_ble_poll_plays_next_frame_without_redrawing_hud(self):
+        clock, frames, polls, draws = [0], [], [], []
+        panel = self.panel
+        panel.show_rows = lambda *_: None
+        panel.set_rows = lambda top, height: setattr(panel, 'window', (top, height))
+        panel.write_pixels = lambda pixels: frames.append(bytes(pixels))
+
+        def poll(now):
+            polls.append(now)
+            overlay.tapped = now in (50, 150)
+            return False
+
+        def sleep(ms):
+            clock[0] += ms
+            if clock[0] >= 1900:
+                raise KeyboardInterrupt
+
+        overlay = SimpleNamespace(state=None, poll=poll, draw=lambda _: draws.append(clock[0]))
+        self.stack.enter_context(patch.multiple(time, create=True, ticks_ms=lambda: clock[0],
+                                 ticks_add=lambda t, d: t + d, ticks_diff=lambda a, b: a - b,
+                                 sleep_ms=sleep))
+        with redirect_stdout(StringIO()), self.assertRaises(KeyboardInterrupt):
+            self.animation.run(overlay=overlay)
+        self.assertEqual(draws, [0])
+        self.assertEqual(panel.window, (128, 64))
+        self.assertEqual(polls, list(range(0, 1900, 50)))
+        self.assertEqual(len(frames), len(polls))
+        normal = self.animation.Swimmer(None)
+        changed = [n for n, pixels in enumerate(frames) if pixels != bytes(self.draw(normal, n))]
+        self.assertEqual(changed, list(range(2, 36)))
+
     def test_polling_and_centered_band_continue_through_a_promotion(self):
         clock, frames, polls = [0], [], []
         panel = self.panel

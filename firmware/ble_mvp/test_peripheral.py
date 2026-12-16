@@ -195,11 +195,11 @@ class PeripheralTests(unittest.TestCase):
         self.assertIsInstance(self.animation_calls[0]['overlay'], self.live.SnapshotOverlay)
         self.assertFalse(self.ble.enabled)
 
-    def boot_overlay(self):
+    def boot_overlay(self, level=1):
         self.peripheral = self.backend.FishPeripheral(
             KEY, self.prefix, automatic_advertising=False
         )
-        self.level = 1
+        self.level = level
         time_patch = patch.object(self.live, 'time', SimpleNamespace(
             ticks_add=lambda now, delay: now + delay,
             ticks_diff=lambda now, before: now - before,
@@ -219,7 +219,67 @@ class PeripheralTests(unittest.TestCase):
         overlay.poll(released)
         self.assertFalse(self.peripheral.advertising)
         overlay.poll(released + 50)
+        self.assertFalse(overlay.tapped)
         return released + 50
+
+    def test_boot_tap_is_one_shot_and_does_not_redraw_or_write_flash(self):
+        self.peripheral.store.save(BODY)
+        overlay = self.boot_overlay()
+        saved = overlay.state
+        with patch.object(self.peripheral.store, 'save') as save:
+            start = 0
+            for duration in (40, 50, 200, 700, 701, 2000, 4999):
+                self.level = 0
+                overlay.poll(start)
+                overlay.poll(start + 30)
+                self.assertFalse(overlay.tapped)
+                self.level = 1
+                overlay.poll(start + duration)
+                self.assertFalse(overlay.tapped)
+                self.assertFalse(overlay.poll(start + duration + 30))
+                self.assertEqual(overlay.tapped, 50 <= duration <= 700)
+                self.assertFalse(overlay.poll(start + duration + 80))
+                self.assertFalse(overlay.tapped)
+                self.assertIs(overlay.state, saved)
+                self.assertIsNone(self.ble.advertising)
+                start += duration + 100
+            save.assert_not_called()
+
+    def test_boot_held_at_power_on_bounce_and_timer_wrap(self):
+        overlay = self.boot_overlay(level=0)
+        period = 1 << 20
+        self.live.time.ticks_diff = lambda a, b: (a - b + period // 2) % period - period // 2
+        for now, level in ((100, 1), (150, 1), (200, 0), (210, 1), (250, 1),
+                           (period - 100, 0), (period - 50, 0), (0, 1), (10, 0), (20, 1)):
+            self.level = level
+            overlay.poll(now)
+            self.assertFalse(overlay.tapped)
+        overlay.poll(50)
+        self.assertTrue(overlay.tapped)
+        self.assertIsNone(overlay.state)
+        self.assertIsNone(self.ble.advertising)
+
+    def test_taps_preserve_discovery_deadline_and_allow_simultaneous_sync(self):
+        overlay = self.boot_overlay()
+        opened = self.release_boot(overlay, 50)
+        deadline = opened + self.live.DISCOVERY_MS
+        for connected in (False, True):
+            if connected:
+                self.connect()
+            self.level = 0
+            overlay.poll(opened + 100)
+            overlay.poll(opened + 150)
+            self.level = 1
+            overlay.poll(opened + 200)
+            if connected:
+                self.submit()
+            self.assertEqual(overlay.poll(opened + 250), connected)
+            self.assertTrue(overlay.tapped)
+            self.assertEqual(self.peripheral.advertising, not connected)
+            self.assertEqual(overlay.search_until, deadline)
+            opened += 300
+        self.assertEqual(overlay.state['xp'], 4)
+        self.assertEqual(self.ble.notifications[-1][2][0], 0)
 
     def test_boot_reads_saved_xp_and_only_a_long_press_opens_discovery(self):
         self.peripheral.store.save(BODY)

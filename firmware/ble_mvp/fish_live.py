@@ -20,6 +20,8 @@ DIM = framebuffer_color(0x29C8)
 HUD_HEIGHT = 72
 DISCOVERY_MS = 60_000
 BUTTON_DEBOUNCE_MS = 30
+BOOT_TAP_MIN_MS = 50
+BOOT_TAP_MAX_MS = 700
 BOOT_HOLD_MS = 5000
 BLE_HINT_TOP = 294
 BLE_HINT_HEIGHT = 16
@@ -93,6 +95,7 @@ class BootOverlay(SnapshotOverlay):
         self.raw_button = self.stable_button = button.value()
         self.changed_at = 0
         self.pressed_at = None
+        self.tapped = False
         self.search_until = None
         self.hint = 'HOLD BOOT 5S'
         self.drawn_snapshot = None
@@ -103,6 +106,7 @@ class BootOverlay(SnapshotOverlay):
         )
 
     def poll_button(self, now):
+        self.tapped = False
         level = self.button.value()
         if level != self.raw_button:
             self.raw_button = level
@@ -116,8 +120,12 @@ class BootOverlay(SnapshotOverlay):
             return
 
         pressed_at, self.pressed_at = self.pressed_at, None
-        if (pressed_at is not None and self.peripheral.conn is None
-                and time.ticks_diff(self.changed_at, pressed_at) >= BOOT_HOLD_MS):
+        if pressed_at is None:  # 上电时已经按住，忽略首次松手。
+            return
+        duration = time.ticks_diff(self.changed_at, pressed_at)
+        if BOOT_TAP_MIN_MS <= duration <= BOOT_TAP_MAX_MS:
+            self.tapped = True
+        elif duration >= BOOT_HOLD_MS and self.peripheral.conn is None:
             self.peripheral.advertise()
             self.search_until = time.ticks_add(now, DISCOVERY_MS)
 
